@@ -1,0 +1,11 @@
+build*/
+cmake-build-*/
+.cache/
+compile_commands.json
+.vscode/
+.idea/
+*.swp
+
+# mapas gerados contêm dados pessoais
+mapa*.json
+*.vault.json

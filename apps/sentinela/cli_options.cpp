@@ -1,0 +1,152 @@
+#include "cli_options.hpp"
+
+#include <charconv>
+#include <vector>
+
+namespace sentinela::cli {
+namespace {
+
+constexpr std::string_view kUsage = R"(sentinela: detecta e anonimiza dados pessoais (LGPD) antes de enviar textos a LLMs
+
+Uso:
+  sentinela scan    [opções] [ARQUIVO]        lista os dados pessoais encontrados, sem exibi-los
+  sentinela redact  [opções] [ARQUIVO]        escreve o texto anonimizado na saída padrão
+  sentinela restore --map MAPA [ARQUIVO]      troca os tokens pelos valores originais
+
+Sem ARQUIVO, ou com "-", lê da entrada padrão.
+
+Opções:
+  --types LISTA          tipos a detectar, separados por vírgula
+                         (cpf,cnpj,email,telefone,cep,cartao,placa; padrão: todos)
+  --min-confidence N     ignora detecções com confiança abaixo de N (padrão: 0.5)
+  --mode MODO            redact: tag (padrão, reversível), mask ou remove
+  --map MAPA             redact: cria ou atualiza o mapa token -> valor original (JSON)
+                         restore: mapa a usar
+  --json                 scan: relatório em JSON
+  --check                scan: termina com código 1 se encontrar dados pessoais
+  -h, --help             mostra esta ajuda
+  --version              mostra a versão
+
+Códigos de saída: 0 sucesso, 1 dados encontrados (scan --check), 2 erro.
+)";
+
+struct RawArguments {
+    std::vector<std::string_view> positional;
+    bool mode_given = false;
+};
+
+std::vector<EntityType> parse_types(std::string_view list) {
+    std::vector<EntityType> types;
+    while (!list.empty()) {
+        const std::size_t comma = list.find(',');
+        const std::string_view name = list.substr(0, comma);
+        if (!name.empty()) {
+            const auto type = parse_entity_type(name);
+            if (!type) throw UsageError("tipo desconhecido: " + std::string(name));
+            types.push_back(*type);
+        }
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+    }
+    if (types.empty()) throw UsageError("--types precisa de ao menos um tipo");
+    return types;
+}
+
+float parse_confidence(std::string_view text) {
+    float value = 0.0f;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || end != text.data() + text.size() || value < 0.0f || value > 1.0f) {
+        throw UsageError("--min-confidence deve ser um número entre 0 e 1");
+    }
+    return value;
+}
+
+RedactMode parse_mode(std::string_view name) {
+    if (name == "tag") return RedactMode::Tag;
+    if (name == "mask") return RedactMode::Mask;
+    if (name == "remove") return RedactMode::Remove;
+    throw UsageError("modo inválido (use tag, mask ou remove)");
+}
+
+Command parse_command(std::string_view name) {
+    if (name == "scan") return Command::Scan;
+    if (name == "redact") return Command::Redact;
+    if (name == "restore") return Command::Restore;
+    throw UsageError("comando desconhecido: " + std::string(name));
+}
+
+bool is_option(std::string_view arg) noexcept { return arg.size() > 1 && arg.front() == '-'; }
+
+RawArguments parse_flags(int argc, char** argv, CliOptions& options) {
+    RawArguments raw;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        const auto value = [&]() -> std::string_view {
+            if (i + 1 >= argc) throw UsageError(std::string(arg) + " precisa de um valor");
+            return argv[++i];
+        };
+        if (arg == "--types") {
+            options.scan.types = parse_types(value());
+        } else if (arg == "--min-confidence") {
+            options.scan.min_confidence = parse_confidence(value());
+        } else if (arg == "--mode") {
+            options.mode = parse_mode(value());
+            raw.mode_given = true;
+        } else if (arg == "--map") {
+            options.map_path = std::string(value());
+        } else if (arg == "--json") {
+            options.json = true;
+        } else if (arg == "--check") {
+            options.check = true;
+        } else if (is_option(arg)) {
+            throw UsageError("opção desconhecida: " + std::string(arg));
+        } else {
+            raw.positional.push_back(arg);
+        }
+    }
+    return raw;
+}
+
+void assign_positionals(const RawArguments& raw, CliOptions& options) {
+    if (raw.positional.empty()) throw UsageError("informe um comando");
+    if (raw.positional.size() > 2) throw UsageError("apenas um arquivo de entrada por vez");
+    options.command = parse_command(raw.positional[0]);
+    if (raw.positional.size() == 2 && raw.positional[1] != "-") options.input_path = std::string(raw.positional[1]);
+}
+
+void validate_combination(const RawArguments& raw, const CliOptions& o) {
+    const bool scan = o.command == Command::Scan;
+    const bool redact = o.command == Command::Redact;
+    const bool restore = o.command == Command::Restore;
+    if ((o.json || o.check) && !scan) throw UsageError("--json e --check valem só para scan");
+    if (raw.mode_given && !redact) throw UsageError("--mode vale só para redact");
+    if (scan && o.map_path) throw UsageError("--map não vale para scan");
+    if (restore && !o.map_path) throw UsageError("restore precisa de --map");
+    if (redact && o.map_path && o.mode != RedactMode::Tag) throw UsageError("--map só faz sentido no modo tag");
+}
+
+std::optional<Command> informational_command(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "-h" || arg == "--help") return Command::Help;
+        if (arg == "--version") return Command::Version;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+CliOptions parse_cli(int argc, char** argv) {
+    CliOptions options;
+    if (const auto command = informational_command(argc, argv)) {
+        options.command = *command;
+        return options;
+    }
+    const RawArguments raw = parse_flags(argc, argv, options);
+    assign_positionals(raw, options);
+    validate_combination(raw, options);
+    return options;
+}
+
+std::string_view usage() noexcept { return kUsage; }
+
+}  // namespace sentinela::cli

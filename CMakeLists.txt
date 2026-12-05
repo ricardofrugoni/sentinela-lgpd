@@ -1,0 +1,82 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(sentinela
+  VERSION 0.1.0
+  DESCRIPTION "Detecção e anonimização de dados pessoais (LGPD) antes do envio a LLMs"
+  LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Tipo de build" FORCE)
+endif()
+
+option(SENTINELA_BUILD_TESTS "Compila os testes" ON)
+option(SENTINELA_SANITIZE "Compila com AddressSanitizer e UBSan" OFF)
+
+add_library(sentinela_warnings INTERFACE)
+if(MSVC)
+  target_compile_options(sentinela_warnings INTERFACE /W4 /permissive-)
+else()
+  target_compile_options(sentinela_warnings INTERFACE
+    -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wnon-virtual-dtor -Wold-style-cast)
+endif()
+
+if(SENTINELA_SANITIZE AND NOT MSVC)
+  target_compile_options(sentinela_warnings INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
+  target_link_options(sentinela_warnings INTERFACE -fsanitize=address,undefined)
+endif()
+
+add_library(sentinela_core
+  src/types.cpp
+  src/validators.cpp
+  src/detectors/shape_detector.cpp
+  src/detectors/email_detector.cpp
+  src/detectors/phone_detector.cpp
+  src/detectors/credit_card_detector.cpp
+  src/detectors/detector_factory.cpp
+  src/scanner.cpp
+  src/vault.cpp
+  src/masking.cpp
+  src/redactor.cpp
+  src/json.cpp)
+add_library(sentinela::core ALIAS sentinela_core)
+
+target_include_directories(sentinela_core
+  PUBLIC  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+  PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(sentinela_core PUBLIC SENTINELA_VERSION="${PROJECT_VERSION}")
+target_link_libraries(sentinela_core PRIVATE sentinela_warnings)
+
+add_executable(sentinela
+  apps/sentinela/main.cpp
+  apps/sentinela/cli_options.cpp
+  apps/sentinela/commands.cpp
+  apps/sentinela/file_io.cpp
+  apps/sentinela/scan_report.cpp)
+target_link_libraries(sentinela PRIVATE sentinela::core sentinela_warnings)
+
+install(TARGETS sentinela RUNTIME DESTINATION bin)
+
+if(SENTINELA_BUILD_TESTS)
+  enable_testing()
+  add_executable(sentinela_tests
+    tests/test_main.cpp
+    tests/test_validators.cpp
+    tests/test_detectors.cpp
+    tests/test_vault.cpp
+    tests/test_masking.cpp
+    tests/test_redactor.cpp
+    tests/test_json.cpp)
+  target_link_libraries(sentinela_tests PRIVATE sentinela::core sentinela_warnings)
+  add_test(NAME unit COMMAND sentinela_tests)
+  add_test(NAME cli_roundtrip
+    COMMAND ${CMAKE_COMMAND}
+      -DSENTINELA=$<TARGET_FILE:sentinela>
+      -DINPUT=${PROJECT_SOURCE_DIR}/examples/conversa_whatsapp.txt
+      -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cli_roundtrip
+      -P ${PROJECT_SOURCE_DIR}/tests/cli_roundtrip.cmake)
+endif()

@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    name: ${{ matrix.compiler }} ${{ matrix.build_type }}${{ matrix.sanitize == 'ON' && ' + sanitizers' || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { compiler: gcc,   cxx: g++,     build_type: Release, sanitize: OFF }
+          - { compiler: clang, cxx: clang++, build_type: Release, sanitize: OFF }
+          - { compiler: clang, cxx: clang++, build_type: Debug,   sanitize: ON }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar
+        run: >
+          cmake -S . -B build
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DSENTINELA_SANITIZE=${{ matrix.sanitize }}
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+      - name: Compilar
+        run: cmake --build build -j
+
+      - name: Testar
+        run: ctest --test-dir build --output-on-failure
