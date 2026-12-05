@@ -16,6 +16,7 @@ endif()
 
 option(SENTINELA_BUILD_TESTS "Compila os testes" ON)
 option(SENTINELA_SANITIZE "Compila com AddressSanitizer e UBSan" OFF)
+option(SENTINELA_TRAIN_MODEL "Treina o modelo de nomes e endereços durante a compilação" ON)
 
 add_library(sentinela_warnings INTERFACE)
 if(MSVC)
@@ -42,7 +43,15 @@ add_library(sentinela_core
   src/vault.cpp
   src/masking.cpp
   src/redactor.cpp
-  src/json.cpp)
+  src/json.cpp
+  src/ner/tokenizer.cpp
+  src/ner/features.cpp
+  src/ner/model_data.cpp
+  src/ner/decoder.cpp
+  src/ner/model.cpp
+  src/ner/trainer.cpp
+  src/ner/evaluation.cpp
+  src/ner/ner_detector.cpp)
 add_library(sentinela::core ALIAS sentinela_core)
 
 target_include_directories(sentinela_core
@@ -59,7 +68,25 @@ add_executable(sentinela
   apps/sentinela/scan_report.cpp)
 target_link_libraries(sentinela PRIVATE sentinela::core sentinela_warnings)
 
-install(TARGETS sentinela RUNTIME DESTINATION bin)
+add_executable(sentinela-train
+  tools/train/main.cpp
+  tools/train/synthetic_corpus.cpp)
+target_include_directories(sentinela-train PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sentinela-train PRIVATE sentinela::core sentinela_warnings)
+
+install(TARGETS sentinela sentinela-train RUNTIME DESTINATION bin)
+
+if(SENTINELA_TRAIN_MODEL)
+  set(SENTINELA_MODEL ${CMAKE_BINARY_DIR}/models/sentinela-ner.bin)
+  add_custom_command(
+    OUTPUT ${SENTINELA_MODEL}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/models
+    COMMAND sentinela-train --out ${SENTINELA_MODEL}
+    DEPENDS sentinela-train
+    COMMENT "Treinando o modelo de nomes e endereços"
+    VERBATIM)
+  add_custom_target(sentinela_model ALL DEPENDS ${SENTINELA_MODEL})
+endif()
 
 if(SENTINELA_BUILD_TESTS)
   enable_testing()
@@ -70,7 +97,8 @@ if(SENTINELA_BUILD_TESTS)
     tests/test_vault.cpp
     tests/test_masking.cpp
     tests/test_redactor.cpp
-    tests/test_json.cpp)
+    tests/test_json.cpp
+    tests/test_ner.cpp)
   target_link_libraries(sentinela_tests PRIVATE sentinela::core sentinela_warnings)
   add_test(NAME unit COMMAND sentinela_tests)
   add_test(NAME cli_roundtrip
@@ -79,4 +107,13 @@ if(SENTINELA_BUILD_TESTS)
       -DINPUT=${PROJECT_SOURCE_DIR}/examples/conversa_whatsapp.txt
       -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cli_roundtrip
       -P ${PROJECT_SOURCE_DIR}/tests/cli_roundtrip.cmake)
+  if(SENTINELA_TRAIN_MODEL)
+    add_test(NAME cli_ner
+      COMMAND ${CMAKE_COMMAND}
+        -DSENTINELA=$<TARGET_FILE:sentinela>
+        -DMODEL=${SENTINELA_MODEL}
+        -DINPUT=${PROJECT_SOURCE_DIR}/examples/conversa_whatsapp.txt
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cli_ner
+        -P ${PROJECT_SOURCE_DIR}/tests/cli_ner.cmake)
+  endif()
 endif()

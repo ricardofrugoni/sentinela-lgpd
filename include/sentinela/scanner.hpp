@@ -10,11 +10,11 @@
 namespace sentinela {
 
 struct ScanOptions {
-    std::vector<EntityType> types{kAllEntityTypes.begin(), kAllEntityTypes.end()};
+    std::vector<EntityType> types{kPatternEntityTypes.begin(), kPatternEntityTypes.end()};
     float min_confidence = 0.5f;
 };
 
-// Em sobreposições vence o trecho mais longo e, no empate, o de maior confiança.
+// Em sobreposições vencem os detectores por padrão; depois, o trecho mais longo e o de maior confiança.
 class Scanner {
 public:
     explicit Scanner(const ScanOptions& options = {});

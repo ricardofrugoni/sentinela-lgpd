@@ -1,12 +1,16 @@
 #include "commands.hpp"
 
+#include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <ostream>
 #include <stdexcept>
 
 #include "file_io.hpp"
 #include "scan_report.hpp"
+#include "sentinela/ner/model.hpp"
+#include "sentinela/ner/ner_detector.hpp"
 #include "sentinela/sentinela.hpp"
 
 namespace sentinela::cli {
@@ -26,6 +30,20 @@ std::unique_ptr<Replacement> make_replacement(RedactMode mode, Vault& vault) {
     throw std::logic_error("modo de anonimização desconhecido");
 }
 
+Scanner make_scanner(const CliOptions& options) {
+    std::vector<EntityType> pattern_types;
+    std::vector<EntityType> model_types;
+    std::partition_copy(options.scan.types.begin(), options.scan.types.end(), std::back_inserter(model_types),
+                        std::back_inserter(pattern_types), requires_model);
+
+    auto detectors = make_detectors(pattern_types);
+    if (!model_types.empty()) {
+        auto model = std::make_shared<const ner::Model>(ner::Model::load(*options.model_path));
+        detectors.push_back(std::make_unique<ner::NerDetector>(std::move(model), std::move(model_types)));
+    }
+    return Scanner(std::move(detectors), options.scan.min_confidence);
+}
+
 Vault load_vault_if_exists(const std::optional<std::string>& path) {
     if (!path || !std::filesystem::exists(*path)) return {};
     return Vault::from_json(read_file(*path));
@@ -33,7 +51,7 @@ Vault load_vault_if_exists(const std::optional<std::string>& path) {
 
 int run_scan(const CliOptions& options, std::ostream& out) {
     const std::string text = read_input(options.input_path);
-    const auto findings = locate(text, Scanner(options.scan).scan(text));
+    const auto findings = locate(text, make_scanner(options).scan(text));
     make_report(options.json)->write(out, findings);
     return options.check && !findings.empty() ? kExitPersonalDataFound : kExitSuccess;
 }
@@ -42,7 +60,7 @@ int run_redact(const CliOptions& options, std::ostream& out) {
     Vault vault = load_vault_if_exists(options.map_path);
     const std::string text = read_input(options.input_path);
     const auto replacement = make_replacement(options.mode, vault);
-    out << redact(text, Scanner(options.scan).scan(text), *replacement) << std::flush;
+    out << redact(text, make_scanner(options).scan(text), *replacement) << std::flush;
     if (options.map_path) write_private_file(*options.map_path, vault.to_json());
     return kExitSuccess;
 }

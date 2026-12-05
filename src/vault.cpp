@@ -7,6 +7,7 @@
 
 #include "ascii.hpp"
 #include "sentinela/json.hpp"
+#include "utf8.hpp"
 
 namespace sentinela {
 namespace {
@@ -21,17 +22,13 @@ struct Token {
 
 std::size_t index_of(EntityType type) noexcept { return static_cast<std::size_t>(type); }
 
+// "529.982.247-25" e "52998224725" ou "João Silva" e "JOÃO SILVA" representam o mesmo valor.
 std::string identity_key(EntityType type, std::string_view original) {
-    std::string key(to_string(type));
-    key.push_back(':');
+    std::string significant;
     for (const char c : original) {
-        if (type == EntityType::Email) {
-            key.push_back(ascii::to_lower(c));
-        } else if (ascii::is_alnum(c)) {
-            key.push_back(ascii::to_upper(c));
-        }
+        if (type == EntityType::Email || utf8::is_word_char(c)) significant.push_back(c);
     }
-    return key;
+    return std::string(to_string(type)) + ":" + utf8::to_lower(significant);
 }
 
 std::string format_token(EntityType type, std::size_t number) {

@@ -1,5 +1,6 @@
 #include "cli_options.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <vector>
 
@@ -17,7 +18,8 @@ Sem ARQUIVO, ou com "-", lê da entrada padrão.
 
 Opções:
   --types LISTA          tipos a detectar, separados por vírgula
-                         (cpf,cnpj,email,telefone,cep,cartao,placa; padrão: todos)
+                         (cpf,cnpj,email,telefone,cep,cartao,placa,nome,endereco; padrão: todos)
+  --model MODELO         scan/redact: modelo treinado por sentinela-train, que ativa nome e endereco
   --min-confidence N     ignora detecções com confiança abaixo de N (padrão: 0.5)
   --mode MODO            redact: tag (padrão, reversível), mask ou remove
   --map MAPA             redact: cria ou atualiza o mapa token -> valor original (JSON)
@@ -33,6 +35,7 @@ Códigos de saída: 0 sucesso, 1 dados encontrados (scan --check), 2 erro.
 struct RawArguments {
     std::vector<std::string_view> positional;
     bool mode_given = false;
+    bool types_given = false;
 };
 
 std::vector<EntityType> parse_types(std::string_view list) {
@@ -86,6 +89,7 @@ RawArguments parse_flags(int argc, char** argv, CliOptions& options) {
         };
         if (arg == "--types") {
             options.scan.types = parse_types(value());
+            raw.types_given = true;
         } else if (arg == "--min-confidence") {
             options.scan.min_confidence = parse_confidence(value());
         } else if (arg == "--mode") {
@@ -93,6 +97,8 @@ RawArguments parse_flags(int argc, char** argv, CliOptions& options) {
             raw.mode_given = true;
         } else if (arg == "--map") {
             options.map_path = std::string(value());
+        } else if (arg == "--model") {
+            options.model_path = std::string(value());
         } else if (arg == "--json") {
             options.json = true;
         } else if (arg == "--check") {
@@ -122,6 +128,14 @@ void validate_combination(const RawArguments& raw, const CliOptions& o) {
     if (scan && o.map_path) throw UsageError("--map não vale para scan");
     if (restore && !o.map_path) throw UsageError("restore precisa de --map");
     if (redact && o.map_path && o.mode != RedactMode::Tag) throw UsageError("--map só faz sentido no modo tag");
+    if (restore && o.model_path) throw UsageError("--model não vale para restore");
+    const bool needs_model = std::any_of(o.scan.types.begin(), o.scan.types.end(), requires_model);
+    if (needs_model && !o.model_path) throw UsageError("nome e endereco exigem --model");
+}
+
+void include_model_types(const RawArguments& raw, CliOptions& options) {
+    if (!options.model_path || raw.types_given) return;
+    options.scan.types.insert(options.scan.types.end(), kModelEntityTypes.begin(), kModelEntityTypes.end());
 }
 
 std::optional<Command> informational_command(int argc, char** argv) {
@@ -143,6 +157,7 @@ CliOptions parse_cli(int argc, char** argv) {
     }
     const RawArguments raw = parse_flags(argc, argv, options);
     assign_positionals(raw, options);
+    include_model_types(raw, options);
     validate_combination(raw, options);
     return options;
 }

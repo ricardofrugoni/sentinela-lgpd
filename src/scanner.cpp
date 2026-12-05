@@ -7,7 +7,9 @@
 namespace sentinela {
 namespace {
 
+// Detectores com validação determinística (CPF, cartão...) prevalecem sobre o modelo estatístico.
 bool higher_priority(const Match& a, const Match& b) noexcept {
+    if (requires_model(a.type) != requires_model(b.type)) return !requires_model(a.type);
     if (a.length() != b.length()) return a.length() > b.length();
     if (a.confidence != b.confidence) return a.confidence > b.confidence;
     return a.begin < b.begin;

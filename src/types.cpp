@@ -21,6 +21,8 @@ constexpr std::array kNames = {
     Name{EntityType::Cep, "CEP", "ZIP"},
     Name{EntityType::CreditCard, "CARTAO", "CARD"},
     Name{EntityType::Plate, "PLACA", "PLATE"},
+    Name{EntityType::Person, "NOME", "PERSON"},
+    Name{EntityType::Address, "ENDERECO", "ADDRESS"},
 };
 
 bool iequals(std::string_view a, std::string_view b) noexcept {

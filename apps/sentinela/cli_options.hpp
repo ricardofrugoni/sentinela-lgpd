@@ -18,6 +18,7 @@ struct CliOptions {
     ScanOptions scan;
     RedactMode mode = RedactMode::Tag;
     std::optional<std::string> map_path;
+    std::optional<std::string> model_path;
     bool json = false;
     bool check = false;
 };

@@ -16,14 +16,22 @@ enum class EntityType : std::uint8_t {
     Cep,
     CreditCard,
     Plate,
+    Person,
+    Address,
 };
 
-inline constexpr std::array kAllEntityTypes = {
+inline constexpr std::array kPatternEntityTypes = {
     EntityType::Cpf, EntityType::Cnpj,       EntityType::Email, EntityType::Phone,
     EntityType::Cep, EntityType::CreditCard, EntityType::Plate,
 };
 
-inline constexpr std::size_t kEntityTypeCount = kAllEntityTypes.size();
+inline constexpr std::array kModelEntityTypes = {EntityType::Person, EntityType::Address};
+
+inline constexpr std::size_t kEntityTypeCount = kPatternEntityTypes.size() + kModelEntityTypes.size();
+
+[[nodiscard]] constexpr bool requires_model(EntityType type) noexcept {
+    return type == EntityType::Person || type == EntityType::Address;
+}
 
 [[nodiscard]] std::string_view to_string(EntityType type) noexcept;
 [[nodiscard]] std::optional<EntityType> parse_entity_type(std::string_view name) noexcept;

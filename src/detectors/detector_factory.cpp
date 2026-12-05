@@ -63,6 +63,8 @@ std::unique_ptr<Detector> make_detector(EntityType type) {
         case EntityType::Email: return std::make_unique<detail::EmailDetector>();
         case EntityType::Phone: return std::make_unique<detail::PhoneDetector>();
         case EntityType::CreditCard: return std::make_unique<detail::CreditCardDetector>();
+        case EntityType::Person:
+        case EntityType::Address: throw std::invalid_argument("NOME e ENDERECO exigem um modelo treinado");
     }
     throw std::invalid_argument("tipo de entidade desconhecido");
 }

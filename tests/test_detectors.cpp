@@ -147,3 +147,13 @@ TEST_CASE(scanner_aceita_detector_injetado) {
     CHECK_EQ(matches.size(), 1u);
     CHECK(matches.front().type == EntityType::Cep);
 }
+
+TEST_CASE(scanner_prioriza_padrao_sobre_modelo) {
+    std::vector<std::unique_ptr<Detector>> detectors;
+    detectors.push_back(std::make_unique<FixedDetector>(Match{EntityType::Address, 0, 10, 0.95f}));
+    detectors.push_back(std::make_unique<FixedDetector>(Match{EntityType::Cpf, 4, 8, 0.6f}));
+
+    const auto matches = Scanner(std::move(detectors), 0.5f).scan("0123456789");
+    CHECK_EQ(matches.size(), 1u);
+    CHECK(matches.front().type == EntityType::Cpf);
+}

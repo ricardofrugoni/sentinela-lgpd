@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ascii.hpp"
+#include "utf8.hpp"
 
 namespace sentinela {
 namespace {
@@ -42,10 +43,45 @@ std::string mask_alphanumerics(EntityType type, std::string_view original) {
     return masked;
 }
 
+using KeepRule = bool (*)(std::size_t word, std::size_t letter);
+
+bool keep_initials(std::size_t, std::size_t letter) noexcept { return letter == 0; }
+bool keep_street_type(std::size_t word, std::size_t) noexcept { return word == 0; }
+
+// Mascara por ponto de código, para não partir letras acentuadas.
+std::string mask_words(std::string_view original, KeepRule keep) {
+    std::string masked;
+    masked.reserve(original.size());
+    std::size_t word = 0;
+    std::size_t letter = 0;
+    bool in_word = false;
+    bool keeping = false;
+    for (const char c : original) {
+        if (!utf8::is_word_char(c)) {
+            word += in_word ? 1 : 0;
+            in_word = false;
+            masked.push_back(c);
+        } else if (utf8::is_continuation(c)) {
+            if (keeping) masked.push_back(c);
+        } else {
+            letter = in_word ? letter + 1 : 0;
+            in_word = true;
+            keeping = keep(word, letter);
+            masked.push_back(keeping ? c : kMaskChar);
+        }
+    }
+    return masked;
+}
+
 }  // namespace
 
 std::string mask(EntityType type, std::string_view original) {
-    return type == EntityType::Email ? mask_email(original) : mask_alphanumerics(type, original);
+    switch (type) {
+        case EntityType::Email: return mask_email(original);
+        case EntityType::Person: return mask_words(original, keep_initials);
+        case EntityType::Address: return mask_words(original, keep_street_type);
+        default: return mask_alphanumerics(type, original);
+    }
 }
 
 }  // namespace sentinela
