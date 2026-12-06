@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(sentinela
-  VERSION 0.1.0
+  VERSION 0.2.0
   DESCRIPTION "Detecção e anonimização de dados pessoais (LGPD) antes do envio a LLMs"
   LANGUAGES CXX)
 

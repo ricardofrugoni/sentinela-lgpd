@@ -73,6 +73,12 @@ def legenda(figura, tema: Tema, y: float) -> None:
         figura.text(x + 0.02, y, rotulo, color=tema.texto, fontsize=11, va="center")
 
 
+def salvar(figura, tema: Tema, saida: Path) -> None:
+    # Sem data nem metadados: o SVG só muda quando os dados mudam.
+    figura.savefig(saida, facecolor=tema.fundo, metadata={"Date": None, "Creator": None, "Format": None, "Type": None})
+    plt.close(figura)
+
+
 def grafico_f1(dados: dict, tema: Tema, saida: Path) -> None:
     figura = preparar(tema, 9, 6.2)
     figura.text(0.04, 0.955, "F1 por tipo de dado (casamento exato de tipo e limites)", fontsize=15,
@@ -103,8 +109,7 @@ def grafico_f1(dados: dict, tema: Tema, saida: Path) -> None:
     eixo.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     eixo.set_xticklabels(["0", "0,25", "0,5", "0,75", "1"])
     eixo.set_ylim(-0.6, len(ORDEM_TIPOS) - 0.4)
-    figura.savefig(saida, facecolor=tema.fundo)
-    plt.close(figura)
+    salvar(figura, tema, saida)
 
 
 def painel(eixo, tema: Tema, titulo: str, valores: list[tuple[str, float, str, str]], log: bool) -> None:
@@ -148,8 +153,7 @@ def grafico_desempenho(dados: dict, tema: Tema, saida: Path) -> None:
                ("Presidio", presidio["memoria_mb"], tema.presidio, f"{numero(presidio['memoria_mb'], 0)} MB")]
     painel(figura.add_axes([0.12, 0.14, 0.36, 0.52]), tema, "Vazão em MB/s, escala log (maior é melhor)", vazao, True)
     painel(figura.add_axes([0.62, 0.14, 0.34, 0.52]), tema, "Memória de pico (menor é melhor)", memoria, False)
-    figura.savefig(saida, facecolor=tema.fundo)
-    plt.close(figura)
+    salvar(figura, tema, saida)
 
 
 def main() -> None:

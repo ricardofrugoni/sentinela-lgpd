@@ -358,7 +358,7 @@ texto ─► tokenizador ─► features hasheadas ─► regressão logística 
 - **Quantização int8:** os pesos são treinados em float32 e gravados em int8 com uma escala por rótulo. O modelo cai de 5,2 MB para 1,3 MB, com perda de F1 de 0,005.
 - **Corpus sintético:** o gerador cria frases de atendimento com nomes, ruas e ruído realista (horários, CPFs, valores, siglas). Inclui aumento de dados com nomes inventados por sílabas.
 
-**Como avaliamos:** o conjunto de teste usa nomes, sobrenomes, ruas e **construções de frase que não aparecem no treino**. Assim, mede generalização, não memorização. Só conta como acerto a entidade com tipo e limites exatos. O treino é determinístico para uma semente fixa. Toda mudança no modelo é comparada pela média de 4 sementes (`uv run tools/train/ablation.py`), e só fica o que melhora a média.
+**Como avaliamos:** o conjunto de teste usa nomes, sobrenomes, ruas e **construções de frase que não aparecem no treino**. Assim, mede generalização, não memorização. Só conta como acerto a entidade com tipo e limites exatos. O treino é determinístico para uma semente fixa. Toda mudança no modelo é comparada pela média de 4 sementes (`uv run tools/train/ablation.py`), e só fica o que melhora a média; as variantes descartadas estão em [experimentos](docs/experimentos.md).
 
 | Entidade | Precisão | Revocação | F1 |
 |---|---|---|---|
@@ -385,7 +385,7 @@ $ ./build/sentinela-train --out modelo.bin --seed 1
 
 ### Qualidade
 
-As métricas publicadas são as medidas, mesmo quando ruins. Toda mudança passa por:
+As métricas publicadas são as medidas, mesmo quando ruins, e as variantes testadas e descartadas estão em [experimentos](docs/experimentos.md). Toda mudança passa por:
 
 - 0 warnings com `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` (a CI usa `-Werror`);
 - testes unitários e ponta a ponta em Release e em Debug com AddressSanitizer e UBSan;
@@ -477,6 +477,7 @@ tools/train/           sentinela-train, gerador de corpus sintético, léxico do
 bench/                 benchmark contra o Presidio (Python via uv)
 tests/                 testes unitários e testes ponta a ponta da CLI
 docs/media/            GIF, imagens e gráficos do README, gerados por scripts
+docs/                  produto, arquitetura e experimentos
 ```
 
 Decisões de projeto:
