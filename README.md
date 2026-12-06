@@ -8,7 +8,7 @@
 
 **O problema.** Assistentes de inteligência artificial, como o ChatGPT e o Claude, ajudam muito a resumir conversas, responder clientes e redigir documentos. Mas, para isso, o texto sai da sua empresa e vai para os computadores de outra empresa. Se nele houver o nome, o CPF ou o telefone de um cliente, esses dados vão junto. A LGPD, a lei de proteção de dados, pede que você não compartilhe dados pessoais além do necessário.
 
-**A ideia, com uma analogia.** Imagine que você precisa da opinião de um consultor de fora sobre uma pilha de fichas de clientes. Antes de entregar as fichas, um assistente de confiança passa uma **tarja preta** sobre cada nome, CPF e telefone e escreve por cima "Cliente 1", "CPF 1", "Telefone 1". Ele anota numa **caderneta que fica trancada na sua gaveta** quem é quem. O consultor lê as fichas tarjadas e dá a resposta: "o Cliente 1 tem direito a reembolso". O assistente abre a caderneta e devolve para você: "a Helena Prado tem direito a reembolso".
+**Uma analogia.** Imagine que você precisa da opinião de um consultor de fora sobre uma pilha de fichas de clientes. Antes de entregar as fichas, um assistente de confiança passa uma **tarja preta** sobre cada nome, CPF e telefone e escreve por cima "Cliente 1", "CPF 1", "Telefone 1". Ele anota numa **caderneta que fica trancada na sua gaveta** quem é quem. O consultor lê as fichas com as tarjas e dá a resposta: "o Cliente 1 tem direito a reembolso". O assistente abre a caderneta e devolve para você: "a Helena Prado tem direito a reembolso".
 
 O Sentinela é esse assistente, só que automático:
 
