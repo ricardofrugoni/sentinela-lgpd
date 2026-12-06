@@ -1,0 +1,10 @@
+Sentinela LGPD
+Copyright 2026 Ricardo Frugoni
+
+Este produto é distribuído sob a Apache License, Version 2.0 (arquivo LICENSE).
+
+Inclui software de terceiros:
+- cpp-httplib (https://github.com/yhirose/cpp-httplib), Copyright (c) 2017 yhirose,
+  licença MIT: third_party/cpp-httplib/LICENSE.
+- Lista de prenomes da API de Nomes do IBGE (Censo 2010), dados públicos:
+  tools/train/data/prenomes-ibge.txt.

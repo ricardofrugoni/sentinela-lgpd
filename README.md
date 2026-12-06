@@ -2,7 +2,7 @@
 
 **Proteja os dados pessoais dos seus clientes antes de enviar textos a um assistente de IA (LLM), e receba a resposta com os dados de volta.**
 
-![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![núcleo sem dependências](https://img.shields.io/badge/n%C3%BAcleo-sem%20depend%C3%AAncias-brightgreen) ![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![núcleo sem dependências](https://img.shields.io/badge/n%C3%BAcleo-sem%20depend%C3%AAncias-brightgreen) ![licença Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue)
 
 ## Em poucas palavras: para quem nunca lidou com tecnologia
 
@@ -167,10 +167,12 @@ aviso: 1 token não restaurado: [CPF_7]
 
 ## Início rápido
 
-Requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake instalado, use `uvx cmake` no lugar de `cmake`. Para cifrar o mapa e compilar o `sentinela-proxy`, instale também o OpenSSL 3 (`sudo apt install libssl-dev`); sem ele, a CLI compila do mesmo jeito, com o mapa só em texto claro e sem o proxy.
+**Binários prontos:** cada [release](https://github.com/ricardofrugoni/sentinela-lgpd/releases) traz `sentinela`, `sentinela-proxy` e o modelo treinado para Linux x86_64 (glibc 2.39+, como Ubuntu 24.04, e OpenSSL 3). Basta descompactar e usar `--model sentinela-ner.bin`.
+
+**A partir do código:** requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake instalado, use `uvx cmake` no lugar de `cmake`. Para cifrar o mapa e compilar o `sentinela-proxy`, instale também o OpenSSL 3 (`sudo apt install libssl-dev`); sem ele, a CLI compila do mesmo jeito, com o mapa só em texto claro e sem o proxy.
 
 ```console
-$ git clone <url-do-repositório> sentinela-lgpd && cd sentinela-lgpd
+$ git clone https://github.com/ricardofrugoni/sentinela-lgpd.git && cd sentinela-lgpd
 $ cmake -S . -B build && cmake --build build -j     # também treina build/models/sentinela-ner.bin (~1,5 s)
 $ ctest --test-dir build --output-on-failure
 $ ./build/sentinela scan examples/conversa_whatsapp.txt
@@ -495,4 +497,4 @@ Opções do CMake:
 
 ## Licença
 
-[MIT](LICENSE). O `third_party/cpp-httplib` mantém a licença MIT original do autor.
+[Apache-2.0](LICENSE): uso livre, inclusive comercial, com concessão explícita de patentes. Autoria e componentes de terceiros em [NOTICE](NOTICE). O `third_party/cpp-httplib` mantém a licença MIT original do autor.
