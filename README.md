@@ -1,8 +1,51 @@
 # Sentinela LGPD
 
-**Proteja os dados pessoais dos seus clientes antes de enviar textos a um LLM, e receba a resposta com os dados de volta.**
+**Proteja os dados pessoais dos seus clientes antes de enviar textos a um assistente de IA (LLM), e receba a resposta com os dados de volta.**
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![núcleo sem dependências](https://img.shields.io/badge/n%C3%BAcleo-sem%20depend%C3%AAncias-brightgreen) ![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
+
+## Em poucas palavras: para quem nunca lidou com tecnologia
+
+**O problema.** Assistentes de inteligência artificial, como o ChatGPT e o Claude, ajudam muito a resumir conversas, responder clientes e redigir documentos. Mas, para isso, o texto sai da sua empresa e vai para os computadores de outra empresa. Se nele houver o nome, o CPF ou o telefone de um cliente, esses dados vão junto. A LGPD, a lei de proteção de dados, pede que você não compartilhe dados pessoais além do necessário.
+
+**A ideia, com uma analogia.** Imagine que você precisa da opinião de um consultor de fora sobre uma pilha de fichas de clientes. Antes de entregar as fichas, um assistente de confiança passa uma **tarja preta** sobre cada nome, CPF e telefone e escreve por cima "Cliente 1", "CPF 1", "Telefone 1". Ele anota numa **caderneta que fica trancada na sua gaveta** quem é quem. O consultor lê as fichas tarjadas e dá a resposta: "o Cliente 1 tem direito a reembolso". O assistente abre a caderneta e devolve para você: "a Helena Prado tem direito a reembolso".
+
+O Sentinela é esse assistente, só que automático:
+
+| Na analogia | No Sentinela |
+|---|---|
+| O consultor de fora | o assistente de IA (ChatGPT, Claude e outros) |
+| A tarja com "Cliente 1" | os códigos como `[NOME_1]` e `[CPF_1]` que substituem os dados |
+| A caderneta com quem é quem | o "mapa", que fica só no seu computador |
+| O cadeado da gaveta | a senha que embaralha o mapa (criptografia), para que só quem a tem consiga lê-lo |
+
+O consultor nunca vê os dados reais, mas continua entendendo a situação: sabe que o "Cliente 1" é a mesma pessoa do começo ao fim, e por isso a resposta continua útil.
+
+**O que ele reconhece:** CPF, CNPJ, telefone, e-mail, cartão de crédito, CEP, placa de carro, nomes de pessoas e endereços. Nos números, ele confere os dígitos, como faz um caixa de banco ao checar um CPF, e por isso quase não confunde um número qualquer com um CPF.
+
+**Onde pode ser usado:**
+
+- **Atendimento ao cliente:** resumir conversas de WhatsApp ou classificar reclamações com IA, sem enviar os contatos dos clientes.
+- **Clínicas e consultórios:** pedir ajuda para organizar relatos e mensagens de pacientes sem identificar o paciente.
+- **Escritórios de advocacia e de contabilidade:** usar IA para revisar e redigir documentos que citam pessoas, CPFs e CNPJs.
+- **Recursos humanos:** triar currículos e mensagens de candidatos protegendo os dados pessoais.
+- **Equipes de tecnologia:** impedir que planilhas e arquivos com dados reais de clientes vão parar em lugares indevidos (ele avisa antes).
+
+**Os benefícios:**
+
+- **Usar IA sem expor quem confia em você.** Os dados dos clientes ficam dentro de casa.
+- **Ajuda a cumprir a LGPD.** Segue o princípio de compartilhar só o necessário e reduz o risco caso o texto vaze do outro lado.
+- **A resposta volta completa.** Você recebe o texto final com os nomes e números verdadeiros, pronto para usar.
+- **Nada é enviado a terceiros** além do texto já tarjado. O programa roda no seu computador ou no servidor da empresa.
+- **É rápido e gratuito.** Processa milhares de páginas por segundo, e o código é aberto.
+
+**Como ele entra no dia a dia.** Hoje, alguém da área de tecnologia instala o Sentinela uma vez. Ele pode funcionar como um **porteiro**: todo texto que os sistemas da empresa enviariam ao assistente de IA passa por ele primeiro, é tarjado na saída e destarjado na volta, sem que as pessoas mudem a forma de trabalhar. Ele protege os sistemas da empresa que se conectam à IA. Não funciona quando alguém cola um texto direto no site do ChatGPT pelo navegador.
+
+**O que ele não faz.** Nenhum filtro é perfeito: um dado escrito de um jeito muito incomum pode passar, e um texto como "o diretor financeiro da empresa X" identifica alguém sem conter nenhum dado da lista. Por isso, o Sentinela **reduz muito o risco, mas não substitui** o cuidado da empresa nem a orientação jurídica. E, como a caderneta permite desfazer a tarja, para a lei os dados continuam sendo pessoais: eles só deixam de ser entregues a quem não precisa deles.
+
+---
+
+Para quem é da área técnica, o resto deste documento mostra o funcionamento em detalhe:
 
 <p align="center">
   <img src="docs/media/demo.gif" alt="Terminal: o scan encontra nome, CPF, e-mail, telefone, endereço e CEP sem exibi-los; o redact troca cada um por um token como [NOME_1]; o restore devolve os valores reais na resposta do LLM, inclusive o token reescrito email_1." width="820">
@@ -25,7 +68,7 @@ sequenceDiagram
     P-->>App: "Helena Prado pediu reembolso, confirmar o CPF 529.982.247-25."
 ```
 
-**Sumário:** [Por que existe](#por-que-existe) · [O conceito](#o-conceito) · [Como funciona](#como-funciona) · [Início rápido](#início-rápido) · [Como usar](#como-usar) · [Metodologia e resultados](#metodologia-e-resultados) · [Comparação com o Presidio](#comparação-com-o-microsoft-presidio) · [Segurança](#segurança-e-limites) · [Arquitetura](#arquitetura)
+**Sumário:** [Em poucas palavras](#em-poucas-palavras-para-quem-nunca-lidou-com-tecnologia) · [Por que existe](#por-que-existe) · [O conceito](#o-conceito) · [Como funciona](#como-funciona) · [Início rápido](#início-rápido) · [Como usar](#como-usar) · [Metodologia e resultados](#metodologia-e-resultados) · [Comparação com o Presidio](#comparação-com-o-microsoft-presidio) · [Segurança](#segurança-e-limites) · [Arquitetura](#arquitetura)
 
 ## Por que existe
 
