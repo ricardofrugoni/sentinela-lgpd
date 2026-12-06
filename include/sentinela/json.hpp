@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -68,6 +69,31 @@ public:
 private:
     std::variant<std::nullptr_t, bool, Number, std::string, Array, Object> data_;
 };
+
+using Member = Value::Object::value_type;
+
+[[nodiscard]] inline Member member(std::string key, Value value) {
+    return {std::move(key), std::move(value)};
+}
+
+// Montam arrays e objetos movendo cada item. Uma lista entre chaves copiaria os itens, e o GCC 15
+// acusa um falso "maybe-uninitialized" na cópia do std::variant interno.
+template <typename... Items>
+[[nodiscard]] Value array(Items&&... items) {
+    Value::Array result;
+    result.reserve(sizeof...(Items));
+    (result.emplace_back(std::forward<Items>(items)), ...);
+    return Value(std::move(result));
+}
+
+template <typename... Members>
+[[nodiscard]] Value object(Members&&... members) {
+    static_assert((std::is_same_v<std::remove_cvref_t<Members>, Member> && ...), "use json::member(chave, valor)");
+    Value::Object result;
+    result.reserve(sizeof...(Members));
+    (result.emplace_back(std::forward<Members>(members)), ...);
+    return Value(std::move(result));
+}
 
 // Lança std::runtime_error se malformado ou aninhado além de 256 níveis.
 [[nodiscard]] Value parse(std::string_view text);

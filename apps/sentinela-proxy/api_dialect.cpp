@@ -115,9 +115,10 @@ public:
 
 private:
     static SseEvent text_delta(const std::string& index, std::string text) {
-        Value delta = Value::Object{{"type", "text_delta"}, {"text", std::move(text)}};
-        const Value data = Value::Object{
-            {"type", "content_block_delta"}, {"index", Value::Number{index}}, {"delta", std::move(delta)}};
+        Value delta = json::object(json::member("type", "text_delta"), json::member("text", std::move(text)));
+        const Value data =
+            json::object(json::member("type", "content_block_delta"), json::member("index", Value::Number{index}),
+                         json::member("delta", std::move(delta)));
         return {"content_block_delta", json::serialize(data), {}};
     }
 
@@ -184,12 +185,12 @@ public:
     std::vector<SseEvent> finish() override {
         std::vector<SseEvent> out;
         for (auto& [index, tail] : restorers_.finish_all()) {
-            Value choice = Value::Object{{"index", Value::Number{index}},
-                                         {"delta", Value::Object{{"content", std::move(tail)}}},
-                                         {"finish_reason", nullptr}};
+            Value choice = json::object(json::member("index", Value::Number{index}),
+                                        json::member("delta", json::object(json::member("content", std::move(tail)))),
+                                        json::member("finish_reason", nullptr));
             Value chunk = identity_;
             chunk.set("object", "chat.completion.chunk");
-            chunk.set("choices", Value::Array{std::move(choice)});
+            chunk.set("choices", json::array(std::move(choice)));
             out.push_back({{}, json::serialize(chunk), {}});
         }
         return out;
@@ -217,7 +218,7 @@ private:
         } else if (delta != nullptr && delta->is_object()) {
             delta->set("content", std::move(tail));
         } else {
-            choice.set("delta", Value::Object{{"content", std::move(tail)}});
+            choice.set("delta", json::object(json::member("content", std::move(tail))));
         }
     }
 

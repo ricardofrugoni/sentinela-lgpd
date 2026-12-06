@@ -74,14 +74,18 @@ std::string last_message_text(const Value& body) {
     return std::string(content.as_array().front().string_at("text"));
 }
 
+Value anthropic_delta(const std::string& piece) {
+    return json::object(
+        json::member("type", "content_block_delta"), json::member("index", Value::Number{"0"}),
+        json::member("delta", json::object(json::member("type", "text_delta"), json::member("text", piece))));
+}
+
 std::string anthropic_sse(const std::string& text) {
     std::string out = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\"}}\n\n";
     out += "event: content_block_start\ndata: "
            "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n";
     for (const auto& piece : small_pieces(text)) {
-        const Value delta = Value::Object{{"type", "content_block_delta"},
-                                          {"index", Value::Number{"0"}},
-                                          {"delta", Value::Object{{"type", "text_delta"}, {"text", piece}}}};
+        const Value delta = anthropic_delta(piece);
         out += "event: content_block_delta\ndata: " + json::serialize(delta) + "\n\n";
     }
     out += "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n";
@@ -91,12 +95,11 @@ std::string anthropic_sse(const std::string& text) {
 std::string openai_sse(const std::string& text) {
     std::string out;
     for (const auto& piece : small_pieces(text)) {
-        const Value chunk = Value::Object{
-            {"id", "c1"},
-            {"object", "chat.completion.chunk"},
-            {"choices", Value::Array{Value::Object{{"index", Value::Number{"0"}},
-                                                   {"delta", Value::Object{{"content", piece}}},
-                                                   {"finish_reason", nullptr}}}}};
+        Value choice = json::object(json::member("index", Value::Number{"0"}),
+                                    json::member("delta", json::object(json::member("content", piece))),
+                                    json::member("finish_reason", nullptr));
+        const Value chunk = json::object(json::member("id", "c1"), json::member("object", "chat.completion.chunk"),
+                                         json::member("choices", json::array(std::move(choice))));
         out += "data: " + json::serialize(chunk) + "\n\n";
     }
     out += R"(data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]})";
@@ -104,6 +107,18 @@ std::string openai_sse(const std::string& text) {
 }
 
 // Responde ecoando o texto recebido: o cliente só recebe o original de volta se o proxy restaurar.
+Value anthropic_reply(const std::string& text) {
+    Value block = json::object(json::member("type", "text"), json::member("text", text));
+    return json::object(json::member("type", "message"), json::member("content", json::array(std::move(block))));
+}
+
+Value openai_reply(const std::string& text) {
+    Value message = json::object(json::member("role", "assistant"), json::member("content", text));
+    Value choice = json::object(json::member("index", Value::Number{"0"}), json::member("message", std::move(message)));
+    return json::object(json::member("object", "chat.completion"),
+                        json::member("choices", json::array(std::move(choice))));
+}
+
 class FakeProvider {
 public:
     FakeProvider() {
@@ -132,14 +147,7 @@ public:
                 });
                 return;
             }
-            const Value reply =
-                anthropic ? Value(Value::Object{{"type", "message"},
-                                                {"content", Value::Array{Value::Object{{"type", "text"}, {"text", text}}}}})
-                          : Value(Value::Object{{"object", "chat.completion"},
-                                                {"choices", Value::Array{Value::Object{
-                                                                {"index", Value::Number{"0"}},
-                                                                {"message", Value::Object{{"role", "assistant"},
-                                                                                          {"content", text}}}}}}});
+            const Value reply = anthropic ? anthropic_reply(text) : openai_reply(text);
             response.set_header("request-id", "req_123");
             response.set_content(json::serialize(reply), "application/json");
         };
@@ -225,23 +233,20 @@ ProxyConfig config_for(const FakeProvider& provider) {
 }
 
 std::string anthropic_request(const std::string& text, bool stream) {
-    const Value body = Value::Object{
-        {"model", "claude-teste"},
-        {"max_tokens", Value::Number{"100"}},
-        {"system", "Atenda a cliente " + std::string(kName) + "."},
-        {"stream", stream},
-        {"messages", Value::Array{Value::Object{
-                         {"role", "user"},
-                         {"content", Value::Array{Value::Object{{"type", "text"}, {"text", text}}}}}}}};
+    Value content = json::array(json::object(json::member("type", "text"), json::member("text", text)));
+    Value message = json::object(json::member("role", "user"), json::member("content", std::move(content)));
+    const Value body =
+        json::object(json::member("model", "claude-teste"), json::member("max_tokens", Value::Number{"100"}),
+                     json::member("system", "Atenda a cliente " + std::string(kName) + "."),
+                     json::member("stream", stream), json::member("messages", json::array(std::move(message))));
     return json::serialize(body);
 }
 
 std::string openai_request(const std::string& text, bool stream) {
-    const Value body = Value::Object{
-        {"model", "gpt-teste"},
-        {"stream", stream},
-        {"messages", Value::Array{Value::Object{{"role", "system"}, {"content", "Seja breve."}},
-                                  Value::Object{{"role", "user"}, {"content", text}}}}};
+    Value messages = json::array(json::object(json::member("role", "system"), json::member("content", "Seja breve.")),
+                                 json::object(json::member("role", "user"), json::member("content", text)));
+    const Value body = json::object(json::member("model", "gpt-teste"), json::member("stream", stream),
+                                    json::member("messages", std::move(messages)));
     return json::serialize(body);
 }
 
@@ -324,9 +329,7 @@ TEST_CASE(stream_anthropic_restaura_token_em_2_e_3_eventos) {
         auto restoration = dialect_for_path("/v1/messages")->restore_stream(vault);
         std::string text;
         for (const auto& piece : pieces) {
-            const Value data = Value::Object{{"type", "content_block_delta"},
-                                             {"index", Value::Number{"0"}},
-                                             {"delta", Value::Object{{"type", "text_delta"}, {"text", piece}}}};
+            const Value data = anthropic_delta(piece);
             for (const auto& event : restoration->process({"content_block_delta", json::serialize(data), {}})) {
                 text += delta_text(event.data);
             }

@@ -86,7 +86,7 @@ TEST_CASE(json_dom_ida_e_volta_preserva_ordem_e_numeros) {
 TEST_CASE(json_dom_edita_e_rejeita_malformado) {
     json::Value value = json::parse(R"({"a":"x","b":2})");
     value.set("a", "y");
-    value.set("c", json::Value::Array{json::Value(true)});
+    value.set("c", json::array(true));
     CHECK_EQ(json::serialize(value), R"({"a":"y","b":2,"c":[true]})");
     for (const char* bad : {"", "{", "[1,]", "01", "1.", "-", "tru", "{\"a\" 1}", "[1] 2", "\"\x01\""}) {
         CHECK_THROWS(json::parse(bad));

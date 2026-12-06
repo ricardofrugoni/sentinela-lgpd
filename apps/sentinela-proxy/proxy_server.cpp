@@ -61,9 +61,10 @@ std::string header(const httplib::Headers& headers, const std::string& name) {
 
 void send_error(httplib::Response& response, int status, std::string_view message) {
     response.status = status;
-    const json::Value error = json::Value::Object{
-        {"type", "error"},
-        {"error", json::Value::Object{{"type", "sentinela_error"}, {"message", std::string(message)}}}};
+    const json::Value error =
+        json::object(json::member("type", "error"),
+                     json::member("error", json::object(json::member("type", "sentinela_error"),
+                                                        json::member("message", std::string(message)))));
     response.set_content(json::serialize(error), "application/json");
 }
 
