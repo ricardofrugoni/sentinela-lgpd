@@ -6,6 +6,9 @@
 #include <memory>
 #include <ostream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "file_io.hpp"
 #include "scan_report.hpp"
@@ -65,21 +68,35 @@ int run_redact(const CliOptions& options, std::ostream& out) {
     return kExitSuccess;
 }
 
-int run_restore(const CliOptions& options, std::ostream& out) {
+void warn_unrestored(const std::vector<std::string>& tokens, std::ostream& err) {
+    const bool single = tokens.size() == 1;
+    err << "aviso: " << tokens.size() << (single ? " token não restaurado: " : " tokens não restaurados: ");
+    std::string_view separator;
+    for (const std::string& token : tokens) {
+        err << separator << token;
+        separator = ", ";
+    }
+    err << '\n';
+}
+
+int run_restore(const CliOptions& options, std::ostream& out, std::ostream& err) {
     const Vault vault = Vault::from_json(read_file(*options.map_path));
-    out << vault.restore(read_input(options.input_path));
-    return kExitSuccess;
+    RestoreReport report;
+    out << vault.restore(read_input(options.input_path), &report) << std::flush;
+    if (report.unknown_tokens.empty()) return kExitSuccess;
+    warn_unrestored(report.unknown_tokens, err);
+    return options.strict ? kExitTokensNotRestored : kExitSuccess;
 }
 
 }  // namespace
 
-int run(const CliOptions& options, std::ostream& out) {
+int run(const CliOptions& options, std::ostream& out, std::ostream& err) {
     switch (options.command) {
         case Command::Help: out << usage(); return kExitSuccess;
         case Command::Version: out << "sentinela " << kVersion << '\n'; return kExitSuccess;
         case Command::Scan: return run_scan(options, out);
         case Command::Redact: return run_redact(options, out);
-        case Command::Restore: return run_restore(options, out);
+        case Command::Restore: return run_restore(options, out, err);
     }
     return kExitError;
 }

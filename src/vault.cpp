@@ -7,18 +7,11 @@
 
 #include "ascii.hpp"
 #include "sentinela/json.hpp"
+#include "token_syntax.hpp"
 #include "utf8.hpp"
 
 namespace sentinela {
 namespace {
-
-constexpr std::size_t kMaxTokenLength = 32;
-constexpr std::size_t kMaxTokenNumberDigits = 9;
-
-struct Token {
-    EntityType type;
-    std::size_t number;
-};
 
 std::size_t index_of(EntityType type) noexcept { return static_cast<std::size_t>(type); }
 
@@ -31,30 +24,25 @@ std::string identity_key(EntityType type, std::string_view original) {
     return std::string(to_string(type)) + ":" + utf8::to_lower(significant);
 }
 
-std::string format_token(EntityType type, std::size_t number) {
-    return "[" + std::string(to_string(type)) + "_" + std::to_string(number) + "]";
+// No mapa, o token ocupa a chave inteira e tem colchetes; a gravação usa sempre a forma canônica.
+std::optional<TokenRef> parse_map_token(std::string_view token) noexcept {
+    std::size_t consumed = 0;
+    if (token.empty() || token.front() != '[') return std::nullopt;
+    const auto parsed = parse_token_at(token, 0, consumed);
+    if (!parsed || consumed != token.size()) return std::nullopt;
+    return parsed;
 }
 
-std::optional<std::size_t> parse_number(std::string_view digits) noexcept {
-    if (digits.empty() || digits.size() > kMaxTokenNumberDigits) return std::nullopt;
-    std::size_t number = 0;
-    for (const char c : digits) {
-        if (!ascii::is_digit(c)) return std::nullopt;
-        number = number * 10 + static_cast<std::size_t>(c - '0');
-    }
-    return number;
+// Um token sem colchetes nunca começa no meio de uma palavra: pular a palavra inteira evita reanalisá-la.
+std::size_t skip_word(std::string_view text, std::size_t pos) noexcept {
+    while (pos < text.size() && (utf8::is_word_char(text[pos]) || text[pos] == '_')) ++pos;
+    return pos;
 }
 
-std::optional<Token> parse_token(std::string_view token) {
-    if (token.size() < 5 || token.front() != '[' || token.back() != ']') return std::nullopt;
-    const std::string_view inner = token.substr(1, token.size() - 2);
-    const std::size_t underscore = inner.rfind('_');
-    if (underscore == std::string_view::npos) return std::nullopt;
-
-    const auto type = parse_entity_type(inner.substr(0, underscore));
-    const auto number = parse_number(inner.substr(underscore + 1));
-    if (!type || !number) return std::nullopt;
-    return Token{*type, *number};
+void note_unknown(RestoreReport* report, std::string_view token) {
+    if (report == nullptr) return;
+    auto& unknown = report->unknown_tokens;
+    if (std::find(unknown.begin(), unknown.end(), token) == unknown.end()) unknown.emplace_back(token);
 }
 
 }  // namespace
@@ -70,27 +58,34 @@ std::string Vault::tokenize(EntityType type, std::string_view original) {
     if (const auto it = token_by_key_.find(identity_key(type, original)); it != token_by_key_.end()) {
         return it->second;
     }
-    std::string token = format_token(type, ++counters_[index_of(type)]);
+    std::string token = format_token({type, ++counters_[index_of(type)]});
     insert(type, token, std::string(original));
     return token;
 }
 
-std::string Vault::restore(std::string_view text) const {
+std::string Vault::restore(std::string_view text, RestoreReport* report) const {
     std::string restored;
     restored.reserve(text.size());
+    std::size_t copied = 0;
     std::size_t i = 0;
     while (i < text.size()) {
-        const std::size_t close = text[i] == '[' ? text.substr(i, kMaxTokenLength).find(']') : std::string_view::npos;
-        if (close != std::string_view::npos) {
-            const auto it = original_by_token_.find(std::string(text.substr(i, close + 1)));
-            if (it != original_by_token_.end()) {
-                restored += it->second;
-                i += close + 1;
-                continue;
-            }
+        std::size_t consumed = 0;
+        const bool candidate = text[i] == '[' || ascii::is_alpha(text[i]);
+        const auto token = candidate ? parse_token_at(text, i, consumed) : std::nullopt;
+        if (!token) {
+            i = ascii::is_alpha(text[i]) ? skip_word(text, i) : i + 1;
+            continue;
         }
-        restored.push_back(text[i++]);
+        if (const auto it = original_by_token_.find(format_token(*token)); it != original_by_token_.end()) {
+            restored.append(text.substr(copied, i - copied));
+            restored += it->second;
+            copied = i + consumed;
+        } else {
+            note_unknown(report, text.substr(i, consumed));
+        }
+        i += consumed;
     }
+    restored.append(text.substr(copied));
     return restored;
 }
 
@@ -112,11 +107,11 @@ std::string Vault::to_json() const {
 Vault Vault::from_json(std::string_view json) {
     Vault vault;
     for (auto& [token, original] : json::parse_string_object(json)) {
-        const auto parsed = parse_token(token);
+        const auto parsed = parse_map_token(token);
         if (!parsed) throw std::runtime_error("token inválido no mapa: " + token);
         auto& counter = vault.counters_[index_of(parsed->type)];
         counter = std::max(counter, parsed->number);
-        vault.insert(parsed->type, std::move(token), std::move(original));
+        vault.insert(parsed->type, format_token(*parsed), std::move(original));
     }
     return vault;
 }

@@ -40,6 +40,7 @@ add_library(sentinela_core
   src/detectors/credit_card_detector.cpp
   src/detectors/detector_factory.cpp
   src/scanner.cpp
+  src/token_syntax.cpp
   src/vault.cpp
   src/masking.cpp
   src/redactor.cpp
@@ -94,11 +95,13 @@ if(SENTINELA_BUILD_TESTS)
     tests/test_main.cpp
     tests/test_validators.cpp
     tests/test_detectors.cpp
+    tests/test_token_syntax.cpp
     tests/test_vault.cpp
     tests/test_masking.cpp
     tests/test_redactor.cpp
     tests/test_json.cpp
     tests/test_ner.cpp)
+  target_include_directories(sentinela_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(sentinela_tests PRIVATE sentinela::core sentinela_warnings)
   add_test(NAME unit COMMAND sentinela_tests)
   add_test(NAME cli_roundtrip

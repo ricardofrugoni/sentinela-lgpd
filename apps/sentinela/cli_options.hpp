@@ -21,6 +21,7 @@ struct CliOptions {
     std::optional<std::string> model_path;
     bool json = false;
     bool check = false;
+    bool strict = false;
 };
 
 class UsageError : public std::runtime_error {

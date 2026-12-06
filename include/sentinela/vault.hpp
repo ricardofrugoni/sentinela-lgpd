@@ -10,13 +10,19 @@
 
 namespace sentinela {
 
+struct RestoreReport {
+    // Trechos com forma de token ausentes do mapa, como aparecem no texto e sem repetição.
+    std::vector<std::string> unknown_tokens;
+};
+
 // Mapa reversível token <-> valor original. Contém os dados pessoais: proteja-o como o texto original.
 class Vault {
 public:
     // O mesmo valor recebe sempre o mesmo token, independente da formatação.
     std::string tokenize(EntityType type, std::string_view original);
 
-    [[nodiscard]] std::string restore(std::string_view text) const;
+    // Aceita variações que LLMs produzem: "cpf_1", "[ CPF 1 ]", "PHONE-1".
+    [[nodiscard]] std::string restore(std::string_view text, RestoreReport* report = nullptr) const;
 
     [[nodiscard]] std::string to_json() const;
 

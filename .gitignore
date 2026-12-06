@@ -9,3 +9,4 @@ compile_commands.json
 # mapas gerados contêm dados pessoais
 mapa*.json
 *.vault.json
+

@@ -12,7 +12,8 @@ constexpr std::string_view kUsage = R"(sentinela: detecta e anonimiza dados pess
 Uso:
   sentinela scan    [opções] [ARQUIVO]        lista os dados pessoais encontrados, sem exibi-los
   sentinela redact  [opções] [ARQUIVO]        escreve o texto anonimizado na saída padrão
-  sentinela restore --map MAPA [ARQUIVO]      troca os tokens pelos valores originais
+  sentinela restore --map MAPA [ARQUIVO]      troca os tokens pelos valores originais,
+                                              inclusive variações como cpf_1 e [ CPF 1 ]
 
 Sem ARQUIVO, ou com "-", lê da entrada padrão.
 
@@ -26,10 +27,12 @@ Opções:
                          restore: mapa a usar
   --json                 scan: relatório em JSON
   --check                scan: termina com código 1 se encontrar dados pessoais
+  --strict               restore: termina com código 1 se algum token não for restaurado
   -h, --help             mostra esta ajuda
   --version              mostra a versão
 
-Códigos de saída: 0 sucesso, 1 dados encontrados (scan --check), 2 erro.
+Códigos de saída: 0 sucesso, 1 dados encontrados (scan --check) ou token não restaurado
+(restore --strict), 2 erro.
 )";
 
 struct RawArguments {
@@ -103,6 +106,8 @@ RawArguments parse_flags(int argc, char** argv, CliOptions& options) {
             options.json = true;
         } else if (arg == "--check") {
             options.check = true;
+        } else if (arg == "--strict") {
+            options.strict = true;
         } else if (is_option(arg)) {
             throw UsageError("opção desconhecida: " + std::string(arg));
         } else {
@@ -124,6 +129,7 @@ void validate_combination(const RawArguments& raw, const CliOptions& o) {
     const bool redact = o.command == Command::Redact;
     const bool restore = o.command == Command::Restore;
     if ((o.json || o.check) && !scan) throw UsageError("--json e --check valem só para scan");
+    if (o.strict && !restore) throw UsageError("--strict vale só para restore");
     if (raw.mode_given && !redact) throw UsageError("--mode vale só para redact");
     if (scan && o.map_path) throw UsageError("--map não vale para scan");
     if (restore && !o.map_path) throw UsageError("restore precisa de --map");
