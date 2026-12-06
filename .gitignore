@@ -10,3 +10,8 @@ compile_commands.json
 mapa*.json
 *.vault.json
 
+# Dados gerados pelo benchmark (sintéticos, recriados por bench/run.py)
+bench/dados/
+.venv/
+__pycache__/
+.pytest_cache/

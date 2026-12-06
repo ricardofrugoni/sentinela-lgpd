@@ -43,16 +43,20 @@ inline bool starts_with_lower(std::string_view word) noexcept {
     return ascii::is_lower(word[0]) || (word.size() >= 2 && is_latin1_lower(word[0], word[1]));
 }
 
-inline std::string to_lower(std::string_view word) {
-    std::string lower(word);
-    for (std::size_t i = 0; i < lower.size(); ++i) {
-        if (i + 1 < lower.size() && is_latin1_upper(lower[i], lower[i + 1])) {
-            lower[i + 1] = static_cast<char>(byte(lower[i + 1]) + kCaseOffset);
+inline void lower_in_place(std::string& word) {
+    for (std::size_t i = 0; i < word.size(); ++i) {
+        if (i + 1 < word.size() && is_latin1_upper(word[i], word[i + 1])) {
+            word[i + 1] = static_cast<char>(byte(word[i + 1]) + kCaseOffset);
             ++i;
         } else {
-            lower[i] = ascii::to_lower(lower[i]);
+            word[i] = ascii::to_lower(word[i]);
         }
     }
+}
+
+inline std::string to_lower(std::string_view word) {
+    std::string lower(word);
+    lower_in_place(lower);
     return lower;
 }
 

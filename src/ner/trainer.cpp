@@ -17,7 +17,7 @@ constexpr float kImpossible = -std::numeric_limits<float>::infinity();
 constexpr double kTransitionSmoothing = 1.0;
 
 struct Sequence {
-    std::vector<TokenFeatures> features;
+    SentenceFeatures features;
     std::vector<Label> labels;
 };
 
@@ -64,9 +64,9 @@ TransitionTable estimate_transitions(const std::vector<Sequence>& sequences) {
 }
 
 // Esconder a identidade da palavra obriga o modelo a reconhecer pelo contexto nomes que nunca viu.
-std::span<const std::uint32_t> visible_features(const TokenFeatures& token, bool hide_identity) noexcept {
-    const std::span<const std::uint32_t> all(token.ids);
-    return hide_identity ? all.subspan(token.identity_count) : all;
+std::span<const std::uint32_t> visible_features(const SentenceFeatures& features, std::size_t token,
+                                                bool hide_identity) noexcept {
+    return hide_identity ? features.without_identity(token) : features.all(token);
 }
 
 // Gradiente da entropia cruzada da softmax: p - one_hot(rótulo correto).
@@ -79,7 +79,9 @@ void learn_token(ModelData& model, std::span<const std::uint32_t> features, Labe
 }  // namespace
 
 Model train(const std::vector<Example>& examples, const TrainOptions& options) {
-    auto model = std::make_unique<ModelData>(options.hash_bits);
+    std::vector<std::uint64_t> first_name_keys;
+    for (const std::string& name : options.first_names) first_name_keys.push_back(lexicon_key(name));
+    auto model = std::make_unique<ModelData>(options.hash_bits, std::move(first_name_keys));
 
     std::vector<Sequence> sequences;
     sequences.reserve(examples.size());
@@ -97,7 +99,7 @@ Model train(const std::vector<Example>& examples, const TrainOptions& options) {
         for (const std::size_t index : order) {
             const Sequence& sequence = sequences[index];
             for (std::size_t t = 0; t < sequence.labels.size(); ++t) {
-                const auto features = visible_features(sequence.features[t], hide_identity(random));
+                const auto features = visible_features(sequence.features, t, hide_identity(random));
                 learn_token(*model, features, sequence.labels[t], learning_rate);
             }
         }

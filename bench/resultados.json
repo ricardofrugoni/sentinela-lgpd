@@ -1,0 +1,437 @@
+{
+  "data": "2026-12-06",
+  "execucoes": 5,
+  "conjunto": {
+    "frases": 3000,
+    "bytes": 243913,
+    "semente": 42
+  },
+  "ambiente": {
+    "cpu": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "python": "3.12.3",
+    "sentinela": "0.1.0",
+    "presidio": "2.2.366",
+    "spacy": "3.8.18",
+    "modelo_spacy": "3.8.0",
+    "reconhecedores_presidio": [
+      "SpacyRecognizer",
+      "EmailRecognizer",
+      "CreditCardRecognizer",
+      "PhoneRecognizer"
+    ]
+  },
+  "ferramentas": {
+    "Sentinela (padrões)": {
+      "tipos": {
+        "CPF": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 380,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 380,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "CNPJ": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 0.993,
+            "f1": 0.996,
+            "acertos": 272,
+            "falsos_positivos": 0,
+            "perdidos": 2
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 0.993,
+            "f1": 0.996,
+            "acertos": 272,
+            "falsos_positivos": 0,
+            "perdidos": 2
+          }
+        },
+        "TELEFONE": {
+          "exato": {
+            "precisao": 0.982,
+            "revocacao": 1.0,
+            "f1": 0.991,
+            "acertos": 378,
+            "falsos_positivos": 7,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 0.982,
+            "revocacao": 1.0,
+            "f1": 0.991,
+            "acertos": 378,
+            "falsos_positivos": 7,
+            "perdidos": 0
+          }
+        },
+        "EMAIL": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 505,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 505,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "CARTAO": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 254,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 254,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "CEP": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 259,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 259,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "PLACA": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 0.961,
+            "f1": 0.98,
+            "acertos": 273,
+            "falsos_positivos": 0,
+            "perdidos": 11
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 0.961,
+            "f1": 0.98,
+            "acertos": 273,
+            "falsos_positivos": 0,
+            "perdidos": 11
+          }
+        },
+        "NOME": null,
+        "ENDERECO": null
+      },
+      "desempenho": {
+        "mb_s_conjunto": 19.776967603914414,
+        "mb_s_arquivo_grande": 44.935080431364156,
+        "memoria_mb": 21.9609375,
+        "memoria_arquivo_grande_mb": 91.3828125
+      }
+    },
+    "Sentinela (+ modelo)": {
+      "tipos": {
+        "CPF": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 380,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 380,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "CNPJ": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 0.993,
+            "f1": 0.996,
+            "acertos": 272,
+            "falsos_positivos": 0,
+            "perdidos": 2
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 0.993,
+            "f1": 0.996,
+            "acertos": 272,
+            "falsos_positivos": 0,
+            "perdidos": 2
+          }
+        },
+        "TELEFONE": {
+          "exato": {
+            "precisao": 0.982,
+            "revocacao": 1.0,
+            "f1": 0.991,
+            "acertos": 378,
+            "falsos_positivos": 7,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 0.982,
+            "revocacao": 1.0,
+            "f1": 0.991,
+            "acertos": 378,
+            "falsos_positivos": 7,
+            "perdidos": 0
+          }
+        },
+        "EMAIL": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 505,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 505,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "CARTAO": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 254,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 254,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "CEP": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 259,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 259,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "PLACA": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 0.961,
+            "f1": 0.98,
+            "acertos": 273,
+            "falsos_positivos": 0,
+            "perdidos": 11
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 0.961,
+            "f1": 0.98,
+            "acertos": 273,
+            "falsos_positivos": 0,
+            "perdidos": 11
+          }
+        },
+        "NOME": {
+          "exato": {
+            "precisao": 0.86,
+            "revocacao": 0.77,
+            "f1": 0.812,
+            "acertos": 1044,
+            "falsos_positivos": 170,
+            "perdidos": 312
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 0.895,
+            "f1": 0.945,
+            "acertos": 1214,
+            "falsos_positivos": 0,
+            "perdidos": 142
+          }
+        },
+        "ENDERECO": {
+          "exato": {
+            "precisao": 0.934,
+            "revocacao": 0.929,
+            "f1": 0.931,
+            "acertos": 706,
+            "falsos_positivos": 50,
+            "perdidos": 54
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 0.995,
+            "f1": 0.997,
+            "acertos": 756,
+            "falsos_positivos": 0,
+            "perdidos": 4
+          }
+        }
+      },
+      "desempenho": {
+        "mb_s_conjunto": 10.441073089314886,
+        "mb_s_arquivo_grande": 14.833900888665644,
+        "memoria_mb": 23.8359375,
+        "memoria_arquivo_grande_mb": 105.5390625
+      }
+    },
+    "Presidio": {
+      "tipos": {
+        "CPF": null,
+        "CNPJ": null,
+        "TELEFONE": {
+          "exato": {
+            "precisao": 0.846,
+            "revocacao": 1.0,
+            "f1": 0.916,
+            "acertos": 378,
+            "falsos_positivos": 69,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 0.846,
+            "revocacao": 1.0,
+            "f1": 0.916,
+            "acertos": 378,
+            "falsos_positivos": 69,
+            "perdidos": 0
+          }
+        },
+        "EMAIL": {
+          "exato": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 505,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 1.0,
+            "revocacao": 1.0,
+            "f1": 1.0,
+            "acertos": 505,
+            "falsos_positivos": 0,
+            "perdidos": 0
+          }
+        },
+        "CARTAO": {
+          "exato": {
+            "precisao": 0.988,
+            "revocacao": 1.0,
+            "f1": 0.994,
+            "acertos": 254,
+            "falsos_positivos": 3,
+            "perdidos": 0
+          },
+          "sobreposicao": {
+            "precisao": 0.988,
+            "revocacao": 1.0,
+            "f1": 0.994,
+            "acertos": 254,
+            "falsos_positivos": 3,
+            "perdidos": 0
+          }
+        },
+        "CEP": null,
+        "PLACA": null,
+        "NOME": {
+          "exato": {
+            "precisao": 0.846,
+            "revocacao": 0.857,
+            "f1": 0.851,
+            "acertos": 1162,
+            "falsos_positivos": 212,
+            "perdidos": 194
+          },
+          "sobreposicao": {
+            "precisao": 0.866,
+            "revocacao": 0.878,
+            "f1": 0.872,
+            "acertos": 1190,
+            "falsos_positivos": 184,
+            "perdidos": 166
+          }
+        },
+        "ENDERECO": {
+          "exato": {
+            "precisao": 0.089,
+            "revocacao": 0.208,
+            "f1": 0.125,
+            "acertos": 158,
+            "falsos_positivos": 1617,
+            "perdidos": 602
+          },
+          "sobreposicao": {
+            "precisao": 0.374,
+            "revocacao": 0.872,
+            "f1": 0.523,
+            "acertos": 663,
+            "falsos_positivos": 1112,
+            "perdidos": 97
+          }
+        }
+      },
+      "desempenho": {
+        "mb_s_conjunto": 0.01758176562548247,
+        "memoria_mb": 924.17578125
+      }
+    }
+  }
+}

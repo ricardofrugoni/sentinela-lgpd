@@ -1,0 +1,19 @@
+[project]
+name = "sentinela-bench"
+version = "0.1.0"
+description = "Benchmark reproduzível do Sentinela LGPD contra o Microsoft Presidio"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "presidio-analyzer>=2.2",
+    "spacy>=3.8,<3.9",
+    "pt-core-news-lg",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+pt-core-news-lg = { url = "https://github.com/explosion/spacy-models/releases/download/pt_core_news_lg-3.8.0/pt_core_news_lg-3.8.0-py3-none-any.whl" }
+
+[dependency-groups]
+dev = ["pytest>=8"]

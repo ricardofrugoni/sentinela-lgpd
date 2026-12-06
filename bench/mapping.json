@@ -1,0 +1,21 @@
+{
+  "descricao": "Tipos de cada ferramenta mapeados para o conjunto comum. Tipos ausentes de uma ferramenta aparecem como 'não suportado'.",
+  "sentinela": {
+    "CPF": "CPF",
+    "CNPJ": "CNPJ",
+    "TELEFONE": "TELEFONE",
+    "EMAIL": "EMAIL",
+    "CARTAO": "CARTAO",
+    "CEP": "CEP",
+    "PLACA": "PLACA",
+    "NOME": "NOME",
+    "ENDERECO": "ENDERECO"
+  },
+  "presidio": {
+    "PERSON": "NOME",
+    "LOCATION": "ENDERECO",
+    "EMAIL_ADDRESS": "EMAIL",
+    "PHONE_NUMBER": "TELEFONE",
+    "CREDIT_CARD": "CARTAO"
+  }
+}

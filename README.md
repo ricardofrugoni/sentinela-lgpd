@@ -12,7 +12,7 @@ texto original ──► sentinela redact ──► LLM ──► sentinela rest
                          └───── mapa.json (fica local) ─────┘
 ```
 
-**Sumário:** [Por que existe](#por-que-existe) · [O conceito](#o-conceito) · [Como funciona](#como-funciona) · [Início rápido](#início-rápido) · [Como usar](#como-usar) · [Metodologia e resultados](#metodologia-e-resultados) · [Segurança](#segurança-e-limites) · [Arquitetura](#arquitetura)
+**Sumário:** [Por que existe](#por-que-existe) · [O conceito](#o-conceito) · [Como funciona](#como-funciona) · [Início rápido](#início-rápido) · [Como usar](#como-usar) · [Metodologia e resultados](#metodologia-e-resultados) · [Comparação com o Presidio](#comparação-com-o-microsoft-presidio) · [Segurança](#segurança-e-limites) · [Arquitetura](#arquitetura)
 
 ## Por que existe
 
@@ -108,7 +108,7 @@ Requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake insta
 
 ```console
 $ git clone <url-do-repositório> sentinela-lgpd && cd sentinela-lgpd
-$ cmake -S . -B build && cmake --build build -j     # também treina build/models/sentinela-ner.bin (~2 s)
+$ cmake -S . -B build && cmake --build build -j     # também treina build/models/sentinela-ner.bin (~1,5 s)
 $ ctest --test-dir build --output-on-failure
 $ ./build/sentinela scan examples/conversa_whatsapp.txt
 ```
@@ -224,35 +224,44 @@ Expressões regulares acham "11 dígitos", mas não sabem se são um CPF. Os det
 - verificam dígitos verificadores, DDDs e bandeiras no momento da leitura;
 - pulam palavras inteiras que não podem conter um identificador.
 
-O resultado são poucos falsos positivos e cerca de 60 MB/s em um núcleo, medidos anonimizando 43 MB de conversas sintéticas (número preliminar).
+O resultado são poucos falsos positivos e cerca de **45 MB/s** em um núcleo, anonimizando um arquivo de 32 MB com `redact` (medido pelo [benchmark](bench/resultados.md)).
 
 ### O modelo de nomes e endereços
 
 ```
 texto ─► tokenizador ─► features hasheadas ─► regressão logística ─► Viterbi (BIO) ─► entidades
-          (UTF-8)        (palavra, formato,     multinomial (SGD)     transições
-                          afixos, vizinhos,                           aprendidas
-                          distância até "Rua")
+          (UTF-8)        (palavra, formato,     multinomial (SGD),    transições
+                          afixos, vizinhos,     pesos int8            aprendidas
+                          distância até "Rua",
+                          prenome conhecido,
+                          tratamento antes)
 ```
 
 - **Rótulos BIO:** cada token é início, continuação ou fora de uma entidade. O Viterbi garante sequências válidas e usa probabilidades de transição estimadas no treino.
-- **Feature hashing:** as features textuais viram índices em 2¹⁸ posições, sem vocabulário. O modelo é um vetor de pesos em formato binário próprio, com cabeçalho versionado.
+- **Feature hashing:** as features textuais viram índices em 2¹⁸ posições, sem vocabulário. O hash de cada palavra é calculado uma vez e combinado com o nome da feature, sem alocar memória.
 - **Dropout de identidade:** no treino, metade das vezes as features que dizem *qual* é a palavra são escondidas. Isso obriga o modelo a reconhecer pelo contexto nomes que nunca viu.
+- **Léxico de prenomes do IBGE:** 144 prenomes frequentes no Censo 2010 entram como feature de *pertencimento* ("é um prenome conhecido"), não de identidade. O léxico vai embutido no modelo e não impede o reconhecimento de nomes fora dele.
+- **Tratamentos:** "Sr.", "Dra.", "Prezado" e semelhantes indicam que um nome vem a seguir, mas ficam fora da entidade.
+- **Quantização int8:** os pesos são treinados em float32 e gravados em int8 com uma escala por rótulo. O modelo cai de 5,2 MB para 1,3 MB, com perda de F1 de 0,005.
 - **Corpus sintético:** o gerador cria frases de atendimento com nomes, ruas e ruído realista (horários, CPFs, valores, siglas). Inclui aumento de dados com nomes inventados por sílabas.
 
-**Como avaliamos:** o conjunto de teste usa nomes, sobrenomes, ruas e **construções de frase que não aparecem no treino**. Assim, mede generalização, não memorização. Só conta como acerto a entidade com tipo e limites exatos. O treino é determinístico para uma semente fixa.
+**Como avaliamos:** o conjunto de teste usa nomes, sobrenomes, ruas e **construções de frase que não aparecem no treino**. Assim, mede generalização, não memorização. Só conta como acerto a entidade com tipo e limites exatos. O treino é determinístico para uma semente fixa. Toda mudança no modelo é comparada pela média de 4 sementes (`uv run tools/train/ablation.py`), e só fica o que melhora a média.
 
 | Entidade | Precisão | Revocação | F1 |
 |---|---|---|---|
-| Endereço | 0,93 | 0,93 | **0,93** |
-| Nome | 0,71 | 0,48 | **0,57** |
+| Nome | 0,85 | 0,77 | **0,81** |
+| Endereço | 0,93 | 0,92 | **0,92** |
+| Nome inventado, fora do léxico | 0,97 | 0,85 | 0,91 |
 
-O treino leva cerca de 2 s (60 mil frases, 6 épocas, um núcleo). A inferência processa cerca de 8 MB/s, com 23 MB de RAM.
+Média de 4 sementes, modelo int8. A última linha usa nomes inventados por sílabas: mostra que o léxico não atrapalha nomes desconhecidos, mas é otimista, porque o treino usa o mesmo gerador. Na versão anterior, o F1 de nome era 0,57.
+
+O treino leva cerca de 1,5 s (60 mil frases, 6 épocas, um núcleo). Só o modelo processa cerca de **20 MB/s**; com todos os detectores, `redact` processa cerca de 15 MB/s, com 24 MB de RAM.
 
 **Limitações:**
 
 - Endereços têm estrutura forte ("Rua", "Av.", número) e generalizam bem.
 - Nomes dependem do contexto da frase, e a revocação cai quando a construção é muito diferente das vistas no treino.
+- O treino é 100% sintético; ainda não há avaliação em um corpus real anotado.
 - Por isso o modelo é **opcional** e complementa, sem substituir, os detectores determinísticos.
 
 Para treinar o seu modelo e ver as métricas:
@@ -268,6 +277,38 @@ As métricas publicadas são as medidas, mesmo quando ruins. Toda mudança passa
 - 0 warnings com `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` (a CI usa `-Werror`);
 - testes unitários e ponta a ponta em Release e em Debug com AddressSanitizer e UBSan;
 - medição de desempenho antes e depois, quando a mudança afeta a vazão.
+
+## Comparação com o Microsoft Presidio
+
+O [Presidio](https://github.com/microsoft/presidio) é a referência open source para detecção de dados pessoais. O benchmark em [`bench/`](bench/README.md) gera 3 mil frases de atendimento com o vocabulário de teste, CPFs, CNPJs, cartões e telefones válidos, e chamarizes inválidos que não devem ser marcados. Depois roda as duas ferramentas:
+
+```console
+$ uv run --project bench bench/run.py
+```
+
+F1 por casamento exato (tipo e limites idênticos ao gabarito):
+
+| Tipo | Sentinela | Presidio 2.2 + spaCy `pt_core_news_lg` |
+|---|---|---|
+| CPF, CNPJ, CEP, placa | 0,98 a 1,00 | não suportado |
+| Telefone | 0,99 | 0,92 |
+| E-mail | 1,00 | 1,00 |
+| Cartão | 1,00 | 0,99 |
+| Nome | 0,81 | **0,85** |
+| Endereço | **0,93** | 0,12 |
+
+| | Sentinela (padrões + modelo) | Presidio |
+|---|---|---|
+| Vazão | 10 a 15 MB/s | 0,02 MB/s |
+| Memória (pico) | 24 MB | 924 MB |
+
+Como ler esses números:
+
+- **Nomes:** o modelo grande do spaCy, com 550 MB de vetores de palavras, acerta mais nomes que o modelo de 1,3 MB do Sentinela. Por sobreposição, sem exigir limites exatos, a ordem se inverte: 0,94 contra 0,87.
+- **Endereços:** o `LOCATION` do spaCy marca cidades e bairros, não endereços completos. O Presidio não tem um reconhecedor de endereço.
+- **Tipos brasileiros:** a versão testada do Presidio não tem reconhecedores de CPF, CNPJ, CEP nem placa.
+
+Erros do Sentinela que o benchmark revelou: placas e CNPJs alfanuméricos escritos em minúsculas não são detectados, e protocolos de 11 dígitos com DDD válido seguido de 9 são marcados como celular. A metodologia completa e as tabelas detalhadas estão em [`bench/resultados.md`](bench/resultados.md).
 
 ## Segurança e limites
 
@@ -298,7 +339,8 @@ src/detectors/         um arquivo por detector
 src/ner/               features, pesos, Viterbi e serialização do modelo
 src/token_syntax.*     reconhecimento de tokens e de suas variações
 apps/sentinela/        CLI: opções, comandos, relatórios, E/S
-tools/train/           sentinela-train e o gerador de corpus sintético
+tools/train/           sentinela-train, gerador de corpus sintético, léxico do IBGE e ablação
+bench/                 benchmark contra o Presidio (Python via uv)
 tests/                 testes unitários e testes ponta a ponta da CLI
 ```
 

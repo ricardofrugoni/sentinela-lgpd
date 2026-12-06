@@ -81,6 +81,22 @@ TEST_CASE(modelo_salvo_e_carregado_prediz_igual) {
     CHECK_EQ(describe(text, loaded.predict(text)), describe(text, toy_model().predict(text)));
 }
 
+TEST_CASE(modelo_quantizado_e_menor_e_prediz_igual) {
+    ner::Model quantized = ner::train(toy_corpus(), {.epochs = 4, .hash_bits = 14});
+    const std::size_t float_bytes = quantized.weight_bytes();
+    quantized.quantize();
+    CHECK_EQ(quantized.weight_bytes() * 4, float_bytes);
+
+    const auto path = std::filesystem::temp_directory_path() / "sentinela_teste_modelo_int8.bin";
+    quantized.save(path.string());
+    const ner::Model loaded = ner::Model::load(path.string());
+    CHECK_EQ(std::filesystem::file_size(path) < float_bytes / 2, true);
+    std::filesystem::remove(path);
+
+    const std::string text = "Falei com Igor Nunes ontem. Moro na Rua Bela, 10.";
+    CHECK_EQ(describe(text, loaded.predict(text)), describe(text, toy_model().predict(text)));
+}
+
 TEST_CASE(modelo_invalido_e_rejeitado) {
     const auto path = std::filesystem::temp_directory_path() / "sentinela_teste_invalido.bin";
     {

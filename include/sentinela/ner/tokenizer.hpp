@@ -19,4 +19,7 @@ struct Token {
 // Palavras (letras, dígitos e apóstrofo interno) e cada sinal de pontuação viram tokens.
 [[nodiscard]] std::vector<Token> tokenize(std::string_view text);
 
+// Mesma tokenização, reaproveitando a memória de tokens (que é esvaziado antes).
+void tokenize(std::string_view text, std::vector<Token>& tokens);
+
 }  // namespace sentinela::ner

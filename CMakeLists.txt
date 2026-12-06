@@ -73,6 +73,7 @@ add_executable(sentinela-train
   tools/train/main.cpp
   tools/train/synthetic_corpus.cpp)
 target_include_directories(sentinela-train PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(sentinela-train PRIVATE SENTINELA_DATA_DIR="${PROJECT_SOURCE_DIR}/tools/train/data")
 target_link_libraries(sentinela-train PRIVATE sentinela::core sentinela_warnings)
 
 install(TARGETS sentinela sentinela-train RUNTIME DESTINATION bin)
@@ -83,7 +84,7 @@ if(SENTINELA_TRAIN_MODEL)
     OUTPUT ${SENTINELA_MODEL}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/models
     COMMAND sentinela-train --out ${SENTINELA_MODEL}
-    DEPENDS sentinela-train
+    DEPENDS sentinela-train ${PROJECT_SOURCE_DIR}/tools/train/data/prenomes-ibge.txt
     COMMENT "Treinando o modelo de nomes e endereços"
     VERBATIM)
   add_custom_target(sentinela_model ALL DEPENDS ${SENTINELA_MODEL})

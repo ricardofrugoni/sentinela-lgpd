@@ -1,8 +1,10 @@
 #include "synthetic_corpus.hpp"
 
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "utf8.hpp"
 
@@ -90,7 +92,12 @@ const Vocabulary kTrain{
      "Para: {NOME}",
      "Encaminho para {NOME} do financeiro.",
      "Quem pode ajudar é o {NOME}.",
-     "Bom dia, {NOME}! Seu {SIGLA} foi validado."},
+     "Bom dia, {NOME}! Seu {SIGLA} foi validado.",
+     "Senhor {NOME}, seu pedido foi aprovado.",
+     "A Dona {NOME} ligou de novo.",
+     "Prof. {NOME} vai dar a palestra de {DIA}.",
+     "Agendado com a Doutora {NOME}.",
+     "Senhora {NOME}, confirme o endereço, por favor."},
     0.4,
 };
 
@@ -120,6 +127,30 @@ const Vocabulary kTest{
      "Contato do responsável: {TELEFONE} ou {EMAIL}."},
     0.0,
 };
+
+// Só no benchmark: cobre os tipos estruturados que os templates de teste não têm, mais os chamarizes.
+const Words kBenchmarkTemplates = {
+    "Empresa: {EMPRESA}, CNPJ {CNPJ}.",
+    "Pode faturar no CNPJ {CNPJ}, por favor.",
+    "Paguei com o cartão {CARTAO} ontem.",
+    "Cartão {CARTAO}, validade 08/29.",
+    "O veículo de placa {PLACA} está no pátio.",
+    "Placa do carro: {PLACA}.",
+    "Meu WhatsApp é {TELEFONE}, pode chamar.",
+    "Telefone fixo da loja: {FIXO}.",
+    "Escreva para {EMAIL} com cópia para {EMAIL}.",
+    "CPF {CPF}, data de nascimento {DATA}.",
+    "{NOME}, CPF {CPF}, mora na {END}, CEP {CEP}.",
+    "Cliente {NOME} ({EMAIL}) pediu reembolso de {VALOR}.",
+    "Protocolo {PROTOCOLO_LONGO} registrado em {DATA}.",
+    "Código de barras {CODIGO_BARRAS}, vencimento {DATA}.",
+    "Rastreio {PROTOCOLO}, valor {VALOR}, entrega às {HORA}.",
+};
+
+const Words kValidAreaCodes = {"11", "21", "27", "31", "41", "47", "48", "51", "61", "62", "71", "81", "85", "91"};
+const Words kPlateLetters = {"BRA", "RIO", "QWE", "PXT", "KLM", "GHJ", "ABC", "FOX"};
+
+const Vocabulary kTestInventedNames{kTest.first_names, kTest.surnames, kTest.street_names, kTest.templates, 1.0};
 
 const Words kStreetTypes = {"Rua", "R.", "Avenida", "Av.", "Travessa", "Alameda", "Estrada", "Praça", "Rodovia",
                             "Largo"};
@@ -165,17 +196,51 @@ private:
     ner::Example example_;
 };
 
+// Dígito verificador de módulo 11 (CPF e CNPJ). No CNPJ alfanumérico, cada caractere vale seu ASCII menos 48.
+char mod11_digit(std::string_view chars, const std::vector<int>& weights) {
+    int sum = 0;
+    for (std::size_t k = 0; k < chars.size(); ++k) sum += (chars[k] - '0') * weights[k];
+    const int rest = sum % 11;
+    return static_cast<char>('0' + (rest < 2 ? 0 : 11 - rest));
+}
+
+std::vector<int> descending_weights(int first, std::size_t count) {
+    std::vector<int> weights;
+    for (std::size_t k = 0; k < count; ++k) weights.push_back(first - static_cast<int>(k));
+    return weights;
+}
+
+// Pesos do CNPJ: 5..2 e depois 9..2 (primeiro dígito), 6..2 e 9..2 (segundo).
+std::vector<int> cnpj_weights(std::size_t count) {
+    std::vector<int> weights;
+    for (int w = static_cast<int>(count) - 7; w >= 2; --w) weights.push_back(w);
+    for (int w = 9; w >= 2; --w) weights.push_back(w);
+    return weights;
+}
+
+char luhn_digit(std::string_view payload) {
+    int sum = 0;
+    bool double_it = true;
+    for (auto it = payload.rbegin(); it != payload.rend(); ++it, double_it = !double_it) {
+        int digit = *it - '0';
+        if (double_it && (digit *= 2) > 9) digit -= 9;
+        sum += digit;
+    }
+    return static_cast<char>('0' + (10 - sum % 10) % 10);
+}
+
 class Generator {
 public:
-    Generator(const Vocabulary& vocabulary, std::uint64_t seed) : vocabulary_(vocabulary), random_(seed) {}
+    Generator(const Vocabulary& vocabulary, std::uint64_t seed, bool benchmark = false)
+        : vocabulary_(vocabulary), random_(seed), benchmark_(benchmark) {}
 
     ner::Example next() {
         ExampleBuilder builder;
         if (chance(kSpeakerPrefix)) builder.append(speaker_prefix());
-        fill(pick(vocabulary_.templates), builder);
+        fill(pick_template(), builder);
         if (chance(kSecondSentence)) {
             builder.append(" ");
-            fill(pick(vocabulary_.templates), builder);
+            fill(pick_template(), builder);
         }
         ner::Example example = builder.take();
         // Mantém os offsets: a troca de caixa do Latin-1 preserva o tamanho em bytes.
@@ -184,6 +249,11 @@ public:
     }
 
 private:
+    std::string_view pick_template() {
+        if (benchmark_ && chance(0.5)) return pick(kBenchmarkTemplates);
+        return pick(vocabulary_.templates);
+    }
+
     std::string_view pick(const Words& words) {
         std::uniform_int_distribution<std::size_t> index(0, words.size() - 1);
         return words[index(random_)];
@@ -223,6 +293,94 @@ private:
     std::string date() { return two_digits(number(1, 28)) + "/" + two_digits(number(1, 12)) + "/2025"; }
     std::string time_of_day() { return std::to_string(number(8, 20)) + (chance(0.5) ? "h" : ":") + two_digits(number(0, 59)); }
     std::string cep() { return digits(5) + "-" + digits(3); }
+
+    std::string valid_cpf() {
+        std::string d = digits(9);
+        d += mod11_digit(d, descending_weights(10, 9));
+        d += mod11_digit(d, descending_weights(11, 10));
+        if (chance(0.3)) return d;
+        return d.substr(0, 3) + "." + d.substr(3, 3) + "." + d.substr(6, 3) + "-" + d.substr(9);
+    }
+
+    std::string valid_cnpj() {
+        std::string base = digits(8) + "0001";
+        if (chance(0.3)) {
+            for (std::size_t k = 0; k < 4; ++k) base[2 + k] = static_cast<char>('A' + number(0, 25));
+        }
+        base += mod11_digit(base, cnpj_weights(12));
+        base += mod11_digit(base, cnpj_weights(13));
+        if (chance(0.2)) return base;
+        return base.substr(0, 2) + "." + base.substr(2, 3) + "." + base.substr(5, 3) + "/" + base.substr(8, 4) + "-" +
+               base.substr(12);
+    }
+
+    std::string valid_mobile() {
+        const std::string area(pick(kValidAreaCodes));
+        const std::string subscriber = "9" + digits(4) + "-" + digits(4);
+        switch (number(0, 2)) {
+            case 0: return "(" + area + ") " + subscriber;
+            case 1: return area + " " + subscriber;
+            default: return "+55 " + area + " " + subscriber;
+        }
+    }
+
+    std::string landline() {
+        return "(" + std::string(pick(kValidAreaCodes)) + ") " + std::to_string(number(2, 5)) + digits(3) + "-" +
+               digits(4);
+    }
+
+    std::string card_number(bool valid) {
+        std::string payload = chance(0.5) ? std::string("4") : "5" + std::to_string(number(1, 5));
+        payload += digits(15 - payload.size());
+        char check = luhn_digit(payload);
+        if (!valid) check = static_cast<char>('0' + (check - '0' + 1 + number(0, 8)) % 10);
+        const std::string full = payload + check;
+        return full.substr(0, 4) + " " + full.substr(4, 4) + " " + full.substr(8, 4) + " " + full.substr(12);
+    }
+
+    std::string plate() {
+        const std::string letters(pick(kPlateLetters));
+        if (chance(0.5)) return letters + digits(1) + static_cast<char>('A' + number(0, 25)) + digits(2);
+        return letters + "-" + digits(4);
+    }
+
+    // Onze dígitos com verificador errado: um protocolo não pode virar CPF.
+    std::string long_protocol() {
+        std::string d = digits(9);
+        d += mod11_digit(d, descending_weights(10, 9));
+        d += static_cast<char>('0' + (mod11_digit(d, descending_weights(11, 10)) - '0' + 1) % 10);
+        return d;
+    }
+
+    std::optional<std::pair<EntityType, std::string>> structured_entity(std::string_view slot) {
+        if (slot == "CPF") return {{EntityType::Cpf, valid_cpf()}};
+        if (slot == "CNPJ") return {{EntityType::Cnpj, valid_cnpj()}};
+        if (slot == "TELEFONE") return {{EntityType::Phone, valid_mobile()}};
+        if (slot == "FIXO") return {{EntityType::Phone, landline()}};
+        if (slot == "EMAIL") return {{EntityType::Email, email()}};
+        if (slot == "CEP") return {{EntityType::Cep, cep()}};
+        if (slot == "CARTAO") return {{EntityType::CreditCard, card_number(true)}};
+        if (slot == "PLACA") return {{EntityType::Plate, plate()}};
+        return std::nullopt;
+    }
+
+    std::optional<std::string> decoy(std::string_view slot) {
+        if (slot == "PROTOCOLO_LONGO") return long_protocol();
+        if (slot == "CODIGO_BARRAS") return card_number(false);
+        return std::nullopt;
+    }
+
+    bool fill_benchmark_slot(std::string_view slot, ExampleBuilder& builder) {
+        if (auto entity = structured_entity(slot)) {
+            builder.append_entity(entity->first, entity->second);
+            return true;
+        }
+        if (auto text = decoy(slot)) {
+            builder.append(*text);
+            return true;
+        }
+        return false;
+    }
 
     std::string with_random_casing(std::string text) {
         if (chance(kLowercaseEntity)) return utf8::to_lower(text);
@@ -284,6 +442,7 @@ private:
     }
 
     void fill_slot(std::string_view slot, ExampleBuilder& builder) {
+        if (benchmark_ && fill_benchmark_slot(slot, builder)) return;
         if (slot == "NOME") return builder.append_entity(EntityType::Person, person());
         if (slot == "END") return builder.append_entity(EntityType::Address, address());
         if (slot == "CIDADE") return builder.append(pick(kCities));
@@ -314,16 +473,29 @@ private:
 
     const Vocabulary& vocabulary_;
     std::mt19937_64 random_;
+    bool benchmark_;
 };
 
-}  // namespace
-
-std::vector<ner::Example> generate_corpus(Split split, std::size_t count, std::uint64_t seed) {
-    Generator generator(split == Split::Train ? kTrain : kTest, seed);
+std::vector<ner::Example> generate(Generator generator, std::size_t count) {
     std::vector<ner::Example> corpus;
     corpus.reserve(count);
     for (std::size_t i = 0; i < count; ++i) corpus.push_back(generator.next());
     return corpus;
+}
+
+}  // namespace
+
+std::vector<ner::Example> generate_corpus(Split split, std::size_t count, std::uint64_t seed) {
+    switch (split) {
+        case Split::Train: return generate(Generator(kTrain, seed), count);
+        case Split::Test: return generate(Generator(kTest, seed), count);
+        case Split::TestInventedNames: return generate(Generator(kTestInventedNames, seed), count);
+    }
+    return {};
+}
+
+std::vector<ner::Example> generate_benchmark_corpus(std::size_t count, std::uint64_t seed) {
+    return generate(Generator(kTest, seed, true), count);
 }
 
 }  // namespace sentinela::training

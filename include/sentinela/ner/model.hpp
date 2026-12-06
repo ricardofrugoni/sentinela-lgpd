@@ -20,6 +20,10 @@ public:
 
     [[nodiscard]] std::vector<Match> predict(std::string_view text) const;
 
+    // Pesos em int8: o modelo fica 4x menor e a inferência mais rápida, com perda de F1 desprezível.
+    void quantize();
+    [[nodiscard]] std::size_t weight_bytes() const noexcept;
+
     void save(const std::string& path) const;
     [[nodiscard]] static Model load(const std::string& path);
 

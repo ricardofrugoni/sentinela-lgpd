@@ -21,6 +21,12 @@ std::size_t word_end(std::string_view text, std::size_t begin) noexcept {
 
 std::vector<Token> tokenize(std::string_view text) {
     std::vector<Token> tokens;
+    tokenize(text, tokens);
+    return tokens;
+}
+
+void tokenize(std::string_view text, std::vector<Token>& tokens) {
+    tokens.clear();
     bool line_start = true;
     std::size_t i = 0;
     while (i < text.size()) {
@@ -34,7 +40,6 @@ std::vector<Token> tokenize(std::string_view text) {
         line_start = false;
         i = end;
     }
-    return tokens;
 }
 
 }  // namespace sentinela::ner
