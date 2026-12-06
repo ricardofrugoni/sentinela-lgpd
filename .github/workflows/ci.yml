@@ -18,7 +18,7 @@ jobs:
           - { compiler: clang, cxx: clang++, build_type: Debug,   sanitize: ON,  crypto: ON }
           - { compiler: gcc,   cxx: g++,     build_type: Release, sanitize: OFF, crypto: OFF }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Instalar OpenSSL
         if: matrix.crypto == 'ON'
