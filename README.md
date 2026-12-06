@@ -4,19 +4,25 @@
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![núcleo sem dependências](https://img.shields.io/badge/n%C3%BAcleo-sem%20depend%C3%AAncias-brightgreen) ![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Terminal: o scan encontra nome, CPF, e-mail, telefone, endereço e CEP sem exibi-los; o redact troca cada um por um token como [NOME_1]; o restore devolve os valores reais na resposta do LLM, inclusive o token reescrito email_1." width="820">
+</p>
+
 O Sentinela é uma ferramenta de linha de comando, um proxy HTTP e uma biblioteca C++ que encontra dados pessoais brasileiros em texto livre, como CPF, CNPJ, telefone, e-mail, cartão, CEP, placa, nome e endereço. Ele troca esses dados por tokens antes do envio ao modelo e devolve os valores reais na resposta. Tudo roda na sua máquina, sem enviar nada a terceiros além do texto já anonimizado.
 
-```
-texto original ──► sentinela redact ──► LLM ──► sentinela restore ──► resposta com os dados reais
-                         │                                 ▲
-                         └───── mapa.json (fica local) ─────┘
-```
+Pela linha de comando, `sentinela redact` protege o texto e `sentinela restore` devolve os dados. Pela aplicação, sem mudar o código, basta apontar a `base_url` do SDK da Anthropic ou da OpenAI para o `sentinela-proxy`:
 
-Ou, sem mudar o código da aplicação, aponte a `base_url` do SDK da Anthropic ou da OpenAI para o `sentinela-proxy`:
-
-```
-aplicação (SDK) ──► sentinela-proxy ──► api.anthropic.com / api.openai.com
-                     anonimiza o pedido, restaura a resposta (inclusive em streaming)
+```mermaid
+sequenceDiagram
+    participant App as Sua aplicação (SDK)
+    participant P as sentinela-proxy (local)
+    participant LLM as API do LLM
+    App->>P: "Resuma: a cliente Helena Prado, CPF 529.982.247-25..."
+    Note over P: detecta e troca por tokens<br/>o mapa fica em memória
+    P->>LLM: "Resuma: a cliente [NOME_1], CPF [CPF_1]..."
+    LLM-->>P: "[NOME_1] pediu reembolso, confirmar o CPF [CPF_1]."
+    Note over P: restaura, inclusive em streaming
+    P-->>App: "Helena Prado pediu reembolso, confirmar o CPF 529.982.247-25."
 ```
 
 **Sumário:** [Por que existe](#por-que-existe) · [O conceito](#o-conceito) · [Como funciona](#como-funciona) · [Início rápido](#início-rápido) · [Como usar](#como-usar) · [Metodologia e resultados](#metodologia-e-resultados) · [Comparação com o Presidio](#comparação-com-o-microsoft-presidio) · [Segurança](#segurança-e-limites) · [Arquitetura](#arquitetura)
@@ -38,6 +44,10 @@ A ideia central é a **pseudonimização reversível com consistência de refer�
 3. O **mapa** token → valor original fica só na sua máquina, com permissão `600`.
 4. Quando a resposta volta, o `restore` troca os tokens pelos valores reais, **mesmo que o LLM os tenha reescrito** (`cpf_1`, `[ CPF 1 ]`, `PHONE-1`).
 
+<p align="center">
+  <img src="docs/media/antes-depois.png" alt="Antes: a conversa com nome, CPF, e-mail, telefone, endereço e CEP destacados em laranja. Depois: a mesma conversa com os tokens [NOME_1], [CPF_1], [EMAIL_1], [TELEFONE_1], [ENDERECO_1] e [CEP_1] destacados em azul." width="760">
+</p>
+
 ```console
 $ sentinela redact --model modelo.bin --map mapa.json conversa.txt
 [09:12] Cliente: Bom dia! Aqui é a [NOME_1], quero fechar o plano empresarial.
@@ -56,15 +66,18 @@ Olá, Helena Prado! Enviarei o contrato para maria.souza@exemplo.com.br e ligare
 
 O processamento tem cinco etapas. Todas rodam em memória, em uma passada sobre o texto.
 
-```
-            ┌──────────────────────────── detecção ────────────────────────────┐
-texto ──►   │ detectores determinísticos      modelo de NER (opcional)         │ ──► resolução de ──► substituição ──► texto protegido
-            │ CPF, CNPJ, telefone, e-mail,    nome e endereço, treinado        │     sobreposições    token / máscara
-            │ cartão, CEP, placa              e executado em C++               │                      / rótulo
-            └──────────────────────────────────────────────────────────────────┘                          │
-                                                                                                         mapa (600)
-                                                                                                          │
-resposta do LLM ──► restore tolerante (aceita tokens reescritos, avisa os desconhecidos) ──► resposta com os dados reais
+```mermaid
+flowchart LR
+    T[Texto] --> D1["1. Detectores determinísticos<br/>CPF, CNPJ, telefone, e-mail,<br/>cartão, CEP, placa"]
+    T --> D2["2. Modelo de NER (opcional)<br/>nome e endereço,<br/>treinado e executado em C++"]
+    D1 --> R["3. Resolução de sobreposições<br/>determinístico vence o modelo"]
+    D2 --> R
+    R --> S["4. Substituição<br/>token, máscara ou rótulo"]
+    S --> P[Texto protegido]
+    S -.->|token → valor| M[("Mapa local<br/>600, cifrado com senha")]
+    L[Resposta do LLM] --> RS["5. Restore tolerante<br/>aceita tokens reescritos"]
+    M -.-> RS
+    RS --> F[Resposta com os dados reais]
 ```
 
 **1. Detectores determinísticos.** Cada tipo estruturado tem um scanner próprio que *valida* o que encontra, em vez de só casar um formato:
@@ -343,7 +356,17 @@ O [Presidio](https://github.com/microsoft/presidio) é a referência open source
 $ uv run --project bench bench/run.py
 ```
 
-F1 por casamento exato (tipo e limites idênticos ao gabarito):
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/f1-por-tipo-escuro.svg">
+  <img src="docs/media/f1-por-tipo-claro.svg" alt="Gráfico de barras do F1 por tipo. Sentinela: 1,00 em CPF, CNPJ, CEP, e-mail e cartão, 0,98 em placa, 0,99 em telefone, 0,81 em nome e 0,93 em endereço. Presidio: não suporta CPF, CNPJ, CEP nem placa; 0,92 em telefone, 1,00 em e-mail, 0,99 em cartão, 0,85 em nome e 0,12 em endereço." width="760">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/desempenho-escuro.svg">
+  <img src="docs/media/desempenho-claro.svg" alt="Desempenho no mesmo conjunto: Sentinela processa 10,4 MB/s com 24 MB de memória; Presidio, 0,018 MB/s com 924 MB." width="760">
+</picture>
+
+Os mesmos números em tabela, por casamento exato (tipo e limites idênticos ao gabarito):
 
 | Tipo | Sentinela | Presidio 2.2 + spaCy `pt_core_news_lg` |
 |---|---|---|
@@ -364,6 +387,8 @@ Como ler esses números:
 - **Nomes:** o modelo grande do spaCy, com 550 MB de vetores de palavras, acerta mais nomes que o modelo de 1,3 MB do Sentinela. Por sobreposição, sem exigir limites exatos, a ordem se inverte: 0,94 contra 0,87.
 - **Endereços:** o `LOCATION` do spaCy marca cidades e bairros, não endereços completos. O Presidio não tem um reconhecedor de endereço.
 - **Tipos brasileiros:** a versão testada do Presidio não tem reconhecedores de CPF, CNPJ, CEP nem placa.
+
+Os gráficos são gerados a partir de `bench/resultados.json` por `uv run bench/graficos.py`; o GIF e as imagens, a partir da saída real da CLI, por `uv run docs/media/gerar_midia.py`.
 
 Erros do Sentinela que o benchmark revelou: placas e CNPJs alfanuméricos escritos em minúsculas não são detectados, e protocolos de 11 dígitos com DDD válido seguido de 9 são marcados como celular. A metodologia completa e as tabelas detalhadas estão em [`bench/resultados.md`](bench/resultados.md).
 
@@ -408,6 +433,7 @@ third_party/           cpp-httplib (MIT), usado só pelo proxy
 tools/train/           sentinela-train, gerador de corpus sintético, léxico do IBGE e ablação
 bench/                 benchmark contra o Presidio (Python via uv)
 tests/                 testes unitários e testes ponta a ponta da CLI
+docs/media/            GIF, imagens e gráficos do README, gerados por scripts
 ```
 
 Decisões de projeto:
