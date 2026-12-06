@@ -104,7 +104,7 @@ aviso: 1 token não restaurado: [CPF_7]
 
 ## Início rápido
 
-Requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake instalado, use `uvx cmake` no lugar de `cmake`.
+Requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake instalado, use `uvx cmake` no lugar de `cmake`. Para cifrar o mapa, instale também o OpenSSL 3 (`sudo apt install libssl-dev`); sem ele, o Sentinela compila do mesmo jeito, com o mapa só em texto claro.
 
 ```console
 $ git clone <url-do-repositório> sentinela-lgpd && cd sentinela-lgpd
@@ -151,6 +151,18 @@ $ cat conversa.txt | sentinela redact --map mapa.json | seu-cliente-llm | sentin
 **Conversas com vários turnos:** reutilize o mesmo mapa. A numeração continua de onde parou, e o mesmo cliente segue como `[NOME_1]` em todos os turnos.
 
 Use `restore --strict` para tratar como erro qualquer token que não possa ser restaurado. É útil em automações que não podem entregar uma resposta com `[CPF_7]` solto.
+
+**Mapa cifrado:** o mapa guarda os dados originais, então cifre-o. Com uma senha disponível, `redact` grava o mapa com AES-256-GCM, e `restore` o decifra:
+
+```console
+$ export SENTINELA_MAP_PASSWORD='uma senha longa'      # ou --password-file senha.txt
+$ sentinela redact --map mapa.snt conversa.txt > prompt.txt
+$ sentinela restore --map mapa.snt resposta.txt
+$ sentinela map encrypt mapa.json                      # cifra um mapa antigo, no lugar
+$ sentinela map decrypt mapa.snt                       # volta para JSON, se precisar inspecionar
+```
+
+Sem senha configurada, um mapa cifrado pede a senha no terminal, sem eco. A senha nunca é aceita como argumento, porque ficaria visível no `ps` e no histórico do shell. Mapas JSON antigos continuam funcionando, com um aviso.
 
 ### 3. Bloquear dados pessoais em CI ou pre-commit
 
@@ -203,11 +215,12 @@ Para estender:
 | `--min-confidence N` | scan, redact | ignora detecções abaixo de N (padrão 0,5) |
 | `--mode MODO` | redact | `tag` (padrão), `mask` ou `remove` |
 | `--map MAPA` | redact, restore | cria, atualiza ou lê o mapa token → valor |
+| `--password-file ARQ` | redact, restore, map | senha do mapa (primeira linha do arquivo); alternativa: `SENTINELA_MAP_PASSWORD` |
 | `--json` | scan | relatório em JSON |
 | `--check` | scan | sai com 1 se encontrar dados pessoais |
 | `--strict` | restore | sai com 1 se algum token não for restaurado |
 
-Sem arquivo, ou com `-`, os comandos leem da entrada padrão.
+`sentinela map encrypt|decrypt MAPA` cifra ou decifra um mapa existente. Sem arquivo, ou com `-`, os comandos leem da entrada padrão.
 
 | Código de saída | Significado |
 |---|---|
@@ -315,12 +328,15 @@ Erros do Sentinela que o benchmark revelou: placas e CNPJs alfanuméricos escrit
 **O que o Sentinela garante:**
 
 - o relatório do `scan` e as mensagens de erro **nunca** contêm os dados pessoais;
-- o mapa é criado com permissão `600` antes de qualquer escrita;
+- o mapa é criado com permissão `600` e gravado de forma atômica (arquivo temporário + `rename`): uma falha no meio não corrompe o mapa anterior;
+- com senha, o mapa é cifrado com **AES-256-GCM**, chave derivada por **scrypt** (N = 2¹⁶, r = 8, p = 1; 64 MiB por tentativa), salt e nonce aleatórios a cada gravação. O cabeçalho inteiro é autenticado: qualquer byte alterado, ou uma senha errada, faz o `restore` falhar sem imprimir nada;
+- chaves, senhas e o JSON decifrado são apagados da memória depois do uso;
 - nada sai da máquina: sem telemetria e sem download de modelo em tempo de execução.
 
 **O que ele não garante:**
 
-- **O mapa é tão sensível quanto o texto original.** Hoje ele é JSON em texto claro: mantenha-o fora de backups, tickets e repositórios (o `.gitignore` do projeto já ignora `mapa*.json`).
+- **Sem senha, o mapa é tão sensível quanto o texto original.** Ele fica em JSON em texto claro, e o Sentinela avisa no stderr. Mantenha-o fora de backups, tickets e repositórios (o `.gitignore` do projeto já ignora `mapa*.json` e `*.snt`).
+- **A cifra vale o que vale a senha.** O scrypt encarece a força bruta, mas não salva uma senha curta. Também não protege contra quem já controla a máquina enquanto o mapa está decifrado em memória.
 - **Detecção não é perfeita.** Dados sem padrão (apelidos, descrições físicas, datas de nascimento soltas) e nomes em construções incomuns podem passar. Use o Sentinela como camada de redução de risco, não como garantia de conformidade.
 - **Contexto ainda identifica.** "O diretor financeiro da empresa X" identifica uma pessoa sem conter nenhum dado da tabela acima.
 
@@ -331,6 +347,7 @@ include/sentinela/     API pública
   detector.hpp         interface Detector + fábrica
   scanner.hpp          executa os detectores e resolve sobreposições
   vault.hpp            mapa reversível token <-> valor e restore tolerante
+  map_cipher.hpp       interface de cifra do mapa (formato SNTLMAP1)
   redactor.hpp         estratégias de substituição (token, máscara, rótulo)
   masking.hpp          máscaras que preservam o formato
   validators.hpp       CPF, CNPJ, Luhn
@@ -338,6 +355,7 @@ include/sentinela/     API pública
 src/detectors/         um arquivo por detector
 src/ner/               features, pesos, Viterbi e serialização do modelo
 src/token_syntax.*     reconhecimento de tokens e de suas variações
+src/crypto/            AES-256-GCM e scrypt com OpenSSL 3, isolados num alvo opcional
 apps/sentinela/        CLI: opções, comandos, relatórios, E/S
 tools/train/           sentinela-train, gerador de corpus sintético, léxico do IBGE e ablação
 bench/                 benchmark contra o Presidio (Python via uv)
@@ -346,13 +364,14 @@ tests/                 testes unitários e testes ponta a ponta da CLI
 
 Decisões de projeto:
 
-- **Sem dependências.** Inclui JSON e um harness de testes mínimos, para facilitar a auditoria e a compilação em qualquer ambiente.
+- **Sem dependências no núcleo.** Inclui JSON e um harness de testes mínimos, para facilitar a auditoria e a compilação em qualquer ambiente. A única exceção é o OpenSSL, opcional e isolado no alvo `sentinela_crypto`: criptografia não se escreve à mão.
 - **Sem `std::regex`.** Scanners de uma passada são mais rápidos e validam enquanto leem.
 - **Extensão por interfaces.** Detectores, substituições e relatórios são injetados, sem editar quem os usa.
 
 Opções do CMake:
 
 - `-DSENTINELA_TRAIN_MODEL=OFF` desativa o treino do modelo na compilação;
+- `-DSENTINELA_CRYPTO=AUTO|ON|OFF` controla a cifra do mapa (padrão `AUTO`: ativa se encontrar o OpenSSL 3);
 - `-DSENTINELA_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug` compila com AddressSanitizer e UBSan.
 
 ## Licença

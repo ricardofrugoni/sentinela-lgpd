@@ -17,6 +17,8 @@ endif()
 option(SENTINELA_BUILD_TESTS "Compila os testes" ON)
 option(SENTINELA_SANITIZE "Compila com AddressSanitizer e UBSan" OFF)
 option(SENTINELA_TRAIN_MODEL "Treina o modelo de nomes e endereços durante a compilação" ON)
+set(SENTINELA_CRYPTO AUTO CACHE STRING "Criptografia do mapa com OpenSSL 3: AUTO (se encontrado), ON ou OFF")
+set_property(CACHE SENTINELA_CRYPTO PROPERTY STRINGS AUTO ON OFF)
 
 add_library(sentinela_warnings INTERFACE)
 if(MSVC)
@@ -41,6 +43,7 @@ add_library(sentinela_core
   src/detectors/detector_factory.cpp
   src/scanner.cpp
   src/token_syntax.cpp
+  src/map_format.cpp
   src/vault.cpp
   src/masking.cpp
   src/redactor.cpp
@@ -61,13 +64,35 @@ target_include_directories(sentinela_core
 target_compile_definitions(sentinela_core PUBLIC SENTINELA_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sentinela_core PRIVATE sentinela_warnings)
 
+# Única exceção à regra de "sem dependências": o OpenSSL fica isolado neste alvo, atrás de MapCipher.
+if(SENTINELA_CRYPTO STREQUAL "ON")
+  find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
+elseif(SENTINELA_CRYPTO STREQUAL "AUTO")
+  find_package(OpenSSL 3.0 COMPONENTS Crypto)
+endif()
+if(OpenSSL_FOUND AND NOT SENTINELA_CRYPTO STREQUAL "OFF")
+  set(SENTINELA_HAS_CRYPTO ON)
+  add_library(sentinela_crypto src/crypto/openssl_primitives.cpp src/crypto/openssl_map_cipher.cpp)
+  target_link_libraries(sentinela_crypto PRIVATE OpenSSL::Crypto)
+  message(STATUS "Sentinela: mapa criptografado com OpenSSL ${OPENSSL_VERSION}")
+else()
+  set(SENTINELA_HAS_CRYPTO OFF)
+  add_library(sentinela_crypto src/crypto/no_map_cipher.cpp)
+  message(STATUS "Sentinela: sem criptografia do mapa (OpenSSL 3 não encontrado ou SENTINELA_CRYPTO=OFF)")
+endif()
+add_library(sentinela::crypto ALIAS sentinela_crypto)
+target_include_directories(sentinela_crypto PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sentinela_crypto PUBLIC sentinela::core PRIVATE sentinela_warnings)
+
 add_executable(sentinela
   apps/sentinela/main.cpp
+  apps/sentinela/map_store.cpp
+  apps/sentinela/password.cpp
   apps/sentinela/cli_options.cpp
   apps/sentinela/commands.cpp
   apps/sentinela/file_io.cpp
   apps/sentinela/scan_report.cpp)
-target_link_libraries(sentinela PRIVATE sentinela::core sentinela_warnings)
+target_link_libraries(sentinela PRIVATE sentinela::core sentinela::crypto sentinela_warnings)
 
 add_executable(sentinela-train
   tools/train/main.cpp
@@ -104,6 +129,10 @@ if(SENTINELA_BUILD_TESTS)
     tests/test_ner.cpp)
   target_include_directories(sentinela_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(sentinela_tests PRIVATE sentinela::core sentinela_warnings)
+  if(SENTINELA_HAS_CRYPTO)
+    target_sources(sentinela_tests PRIVATE tests/test_crypto.cpp)
+    target_link_libraries(sentinela_tests PRIVATE sentinela::crypto OpenSSL::Crypto)
+  endif()
   add_test(NAME unit COMMAND sentinela_tests)
   add_test(NAME cli_roundtrip
     COMMAND ${CMAKE_COMMAND}
@@ -111,6 +140,13 @@ if(SENTINELA_BUILD_TESTS)
       -DINPUT=${PROJECT_SOURCE_DIR}/examples/conversa_whatsapp.txt
       -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cli_roundtrip
       -P ${PROJECT_SOURCE_DIR}/tests/cli_roundtrip.cmake)
+  add_test(NAME cli_map_crypto
+    COMMAND ${CMAKE_COMMAND}
+      -DSENTINELA=$<TARGET_FILE:sentinela>
+      -DHAS_CRYPTO=${SENTINELA_HAS_CRYPTO}
+      -DINPUT=${PROJECT_SOURCE_DIR}/examples/conversa_whatsapp.txt
+      -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cli_map_crypto
+      -P ${PROJECT_SOURCE_DIR}/tests/cli_map_crypto.cmake)
   if(SENTINELA_TRAIN_MODEL)
     add_test(NAME cli_ner
       COMMAND ${CMAKE_COMMAND}

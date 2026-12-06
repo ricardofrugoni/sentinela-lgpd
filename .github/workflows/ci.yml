@@ -7,17 +7,22 @@ on:
 
 jobs:
   build:
-    name: ${{ matrix.compiler }} ${{ matrix.build_type }}${{ matrix.sanitize == 'ON' && ' + sanitizers' || '' }}
+    name: ${{ matrix.compiler }} ${{ matrix.build_type }}${{ matrix.sanitize == 'ON' && ' + sanitizers' || '' }}${{ matrix.crypto == 'OFF' && ' sem cripto' || '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { compiler: gcc,   cxx: g++,     build_type: Release, sanitize: OFF }
-          - { compiler: clang, cxx: clang++, build_type: Release, sanitize: OFF }
-          - { compiler: clang, cxx: clang++, build_type: Debug,   sanitize: ON }
+          - { compiler: gcc,   cxx: g++,     build_type: Release, sanitize: OFF, crypto: ON }
+          - { compiler: clang, cxx: clang++, build_type: Release, sanitize: OFF, crypto: ON }
+          - { compiler: clang, cxx: clang++, build_type: Debug,   sanitize: ON,  crypto: ON }
+          - { compiler: gcc,   cxx: g++,     build_type: Release, sanitize: OFF, crypto: OFF }
     steps:
       - uses: actions/checkout@v4
+
+      - name: Instalar OpenSSL
+        if: matrix.crypto == 'ON'
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
 
       - name: Configurar
         run: >
@@ -25,6 +30,7 @@ jobs:
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           -DSENTINELA_SANITIZE=${{ matrix.sanitize }}
+          -DSENTINELA_CRYPTO=${{ matrix.crypto }}
           -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
 
       - name: Compilar

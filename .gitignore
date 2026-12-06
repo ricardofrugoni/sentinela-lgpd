@@ -9,6 +9,7 @@ compile_commands.json
 # mapas gerados contêm dados pessoais
 mapa*.json
 *.vault.json
+*.snt
 
 # Dados gerados pelo benchmark (sintéticos, recriados por bench/run.py)
 bench/dados/

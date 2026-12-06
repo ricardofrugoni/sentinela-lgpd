@@ -9,7 +9,7 @@
 
 namespace sentinela::cli {
 
-enum class Command { Help, Version, Scan, Redact, Restore };
+enum class Command { Help, Version, Scan, Redact, Restore, MapEncrypt, MapDecrypt };
 enum class RedactMode { Tag, Mask, Remove };
 
 struct CliOptions {
@@ -18,6 +18,7 @@ struct CliOptions {
     ScanOptions scan;
     RedactMode mode = RedactMode::Tag;
     std::optional<std::string> map_path;
+    std::optional<std::string> password_file;
     std::optional<std::string> model_path;
     bool json = false;
     bool check = false;
