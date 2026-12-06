@@ -2,14 +2,21 @@
 
 **Proteja os dados pessoais dos seus clientes antes de enviar textos a um LLM, e receba a resposta com os dados de volta.**
 
-![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![sem dependências](https://img.shields.io/badge/depend%C3%AAncias-nenhuma-brightgreen) ![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![núcleo sem dependências](https://img.shields.io/badge/n%C3%BAcleo-sem%20depend%C3%AAncias-brightgreen) ![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
-O Sentinela é uma ferramenta de linha de comando e uma biblioteca C++ que encontra dados pessoais brasileiros em texto livre, como CPF, CNPJ, telefone, e-mail, cartão, CEP, placa, nome e endereço. Ele troca esses dados por tokens antes do envio ao modelo e devolve os valores reais na resposta. Tudo roda na sua máquina, sem dependências e sem enviar nada a terceiros.
+O Sentinela é uma ferramenta de linha de comando, um proxy HTTP e uma biblioteca C++ que encontra dados pessoais brasileiros em texto livre, como CPF, CNPJ, telefone, e-mail, cartão, CEP, placa, nome e endereço. Ele troca esses dados por tokens antes do envio ao modelo e devolve os valores reais na resposta. Tudo roda na sua máquina, sem enviar nada a terceiros além do texto já anonimizado.
 
 ```
 texto original ──► sentinela redact ──► LLM ──► sentinela restore ──► resposta com os dados reais
                          │                                 ▲
                          └───── mapa.json (fica local) ─────┘
+```
+
+Ou, sem mudar o código da aplicação, aponte a `base_url` do SDK da Anthropic ou da OpenAI para o `sentinela-proxy`:
+
+```
+aplicação (SDK) ──► sentinela-proxy ──► api.anthropic.com / api.openai.com
+                     anonimiza o pedido, restaura a resposta (inclusive em streaming)
 ```
 
 **Sumário:** [Por que existe](#por-que-existe) · [O conceito](#o-conceito) · [Como funciona](#como-funciona) · [Início rápido](#início-rápido) · [Como usar](#como-usar) · [Metodologia e resultados](#metodologia-e-resultados) · [Comparação com o Presidio](#comparação-com-o-microsoft-presidio) · [Segurança](#segurança-e-limites) · [Arquitetura](#arquitetura)
@@ -104,7 +111,7 @@ aviso: 1 token não restaurado: [CPF_7]
 
 ## Início rápido
 
-Requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake instalado, use `uvx cmake` no lugar de `cmake`. Para cifrar o mapa, instale também o OpenSSL 3 (`sudo apt install libssl-dev`); sem ele, o Sentinela compila do mesmo jeito, com o mapa só em texto claro.
+Requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake instalado, use `uvx cmake` no lugar de `cmake`. Para cifrar o mapa e compilar o `sentinela-proxy`, instale também o OpenSSL 3 (`sudo apt install libssl-dev`); sem ele, a CLI compila do mesmo jeito, com o mapa só em texto claro e sem o proxy.
 
 ```console
 $ git clone <url-do-repositório> sentinela-lgpd && cd sentinela-lgpd
@@ -164,7 +171,42 @@ $ sentinela map decrypt mapa.snt                       # volta para JSON, se pre
 
 Sem senha configurada, um mapa cifrado pede a senha no terminal, sem eco. A senha nunca é aceita como argumento, porque ficaria visível no `ps` e no histórico do shell. Mapas JSON antigos continuam funcionando, com um aviso.
 
-### 3. Bloquear dados pessoais em CI ou pre-commit
+### 3. Usar o SDK do provedor sem mudar o código
+
+O `sentinela-proxy` fala o mesmo protocolo da API do provedor. Ele anonimiza o texto das mensagens, repassa a requisição e restaura os tokens na resposta, inclusive em streaming, mesmo quando um token chega partido entre eventos (`[CP` + `F_1]`).
+
+```console
+$ sentinela-proxy --upstream https://api.anthropic.com --model modelo.bin
+sentinela-proxy ouvindo em http://127.0.0.1:8787 -> https://api.anthropic.com
+```
+
+Na aplicação, só a `base_url` muda:
+
+```python
+import anthropic
+
+client = anthropic.Anthropic(base_url="http://127.0.0.1:8787")   # a chave de API segue igual
+resposta = client.messages.create(
+    model="claude-opus-5-5", max_tokens=500,
+    messages=[{"role": "user", "content": "Resuma: a cliente Maria Souza, CPF 529.982.247-25, pediu reembolso."}],
+)
+# A Anthropic recebeu "a cliente [NOME_1], CPF [CPF_1], ..."; a resposta já volta com os dados reais.
+```
+
+Com a OpenAI, use `--upstream https://api.openai.com` e `base_url="http://127.0.0.1:8787/v1"`. Para testar sem chave, sem custo e sem o modelo de nomes, rode `uv run --with anthropic python` contra o proxy apontado para um provedor falso, como fazem os testes em `tests/test_proxy.cpp`.
+
+| Aspecto | Comportamento |
+|---|---|
+| Rotas | `POST /v1/messages` (e `/count_tokens`) da Anthropic e `POST /v1/chat/completions` da OpenAI. Outras rotas dão 404: o proxy não repassa o que não sabe anonimizar |
+| O que é anonimizado | `system`, o texto de todas as mensagens (inclusive as do assistente) e os resultados de ferramentas. Imagens, argumentos de ferramentas e blocos de raciocínio (`thinking`) passam intactos |
+| Conversas | requisições com o mesmo cabeçalho `x-sentinela-session` compartilham o mapa, que fica só em memória. Sem ele, cada requisição tem um mapa próprio |
+| Chaves de API | `x-api-key` e `authorization` seguem para o provedor sem alteração e nunca vão para log |
+| Auditoria | `--audit-log ARQ` grava uma linha JSON por requisição, com tipos e contagens, nunca valores |
+| Rede | escuta só em `127.0.0.1` (`--allow-remote` para mudar, com aviso); TLS com verificação de certificado sempre ligada |
+| Limites | corpo de até 10 MB (`--max-body-mb`), espera pelo provedor de até 600 s (`--timeout`) |
+| Latência | cerca de 4 ms a mais por requisição de 10 KB, com o modelo de nomes |
+
+### 4. Bloquear dados pessoais em CI ou pre-commit
 
 ```console
 $ sentinela scan --check fixtures/clientes.csv    # sai com 1 se encontrar dados pessoais
@@ -178,14 +220,14 @@ git diff --cached --name-only --diff-filter=ACM -- '*.txt' '*.csv' '*.json' |
   while read -r f; do sentinela scan --check "$f" > /dev/null || { echo "dados pessoais em $f"; exit 1; }; done
 ```
 
-### 4. Mascarar de forma irreversível
+### 5. Mascarar de forma irreversível
 
 ```console
 $ sentinela redact --mode mask conversa.txt     # CPF ***.982.247-**, e-mail m**********@exemplo.com.br
 $ sentinela redact --mode remove conversa.txt   # CPF [CPF], e-mail [EMAIL]
 ```
 
-### 5. Como biblioteca C++
+### 6. Como biblioteca C++
 
 ```cpp
 #include <sentinela/sentinela.hpp>
@@ -200,6 +242,8 @@ sentinela::RestoreReport report;
 const std::string resposta = vault.restore(chamar_llm(prompt), &report);
 // report.unknown_tokens lista tokens que o LLM inventou ou alterou demais
 ```
+
+Para respostas em streaming, `sentinela::StreamRestorer` recebe o texto em pedaços e emite o texto restaurado. Ele segura só a cauda que ainda pode virar um token, e o resultado é igual ao de restaurar o texto inteiro de uma vez.
 
 Para estender:
 
@@ -220,7 +264,7 @@ Para estender:
 | `--check` | scan | sai com 1 se encontrar dados pessoais |
 | `--strict` | restore | sai com 1 se algum token não for restaurado |
 
-`sentinela map encrypt|decrypt MAPA` cifra ou decifra um mapa existente. Sem arquivo, ou com `-`, os comandos leem da entrada padrão.
+`sentinela map encrypt|decrypt MAPA` cifra ou decifra um mapa existente. Sem arquivo, ou com `-`, os comandos leem da entrada padrão. As opções do proxy estão em `sentinela-proxy --help`.
 
 | Código de saída | Significado |
 |---|---|
@@ -336,6 +380,7 @@ Erros do Sentinela que o benchmark revelou: placas e CNPJs alfanuméricos escrit
 **O que ele não garante:**
 
 - **Sem senha, o mapa é tão sensível quanto o texto original.** Ele fica em JSON em texto claro, e o Sentinela avisa no stderr. Mantenha-o fora de backups, tickets e repositórios (o `.gitignore` do projeto já ignora `mapa*.json` e `*.snt`).
+- **O proxy não autentica clientes.** Quem alcança a porta usa a sua chave de API, por isso ele só escuta no loopback por padrão. Os mapas das sessões ficam em memória enquanto o processo roda.
 - **A cifra vale o que vale a senha.** O scrypt encarece a força bruta, mas não salva uma senha curta. Também não protege contra quem já controla a máquina enquanto o mapa está decifrado em memória.
 - **Detecção não é perfeita.** Dados sem padrão (apelidos, descrições físicas, datas de nascimento soltas) e nomes em construções incomuns podem passar. Use o Sentinela como camada de redução de risco, não como garantia de conformidade.
 - **Contexto ainda identifica.** "O diretor financeiro da empresa X" identifica uma pessoa sem conter nenhum dado da tabela acima.
@@ -356,7 +401,10 @@ src/detectors/         um arquivo por detector
 src/ner/               features, pesos, Viterbi e serialização do modelo
 src/token_syntax.*     reconhecimento de tokens e de suas variações
 src/crypto/            AES-256-GCM e scrypt com OpenSSL 3, isolados num alvo opcional
-apps/sentinela/        CLI: opções, comandos, relatórios, E/S
+src/stream_restorer.*  restauração de texto que chega em pedaços
+apps/sentinela/        CLI: opções, comandos, relatórios, E/S, mapa cifrado
+apps/sentinela-proxy/  proxy HTTP: dialetos de API, SSE, sessões, auditoria
+third_party/           cpp-httplib (MIT), usado só pelo proxy
 tools/train/           sentinela-train, gerador de corpus sintético, léxico do IBGE e ablação
 bench/                 benchmark contra o Presidio (Python via uv)
 tests/                 testes unitários e testes ponta a ponta da CLI
@@ -364,7 +412,7 @@ tests/                 testes unitários e testes ponta a ponta da CLI
 
 Decisões de projeto:
 
-- **Sem dependências no núcleo.** Inclui JSON e um harness de testes mínimos, para facilitar a auditoria e a compilação em qualquer ambiente. A única exceção é o OpenSSL, opcional e isolado no alvo `sentinela_crypto`: criptografia não se escreve à mão.
+- **Sem dependências no núcleo.** Inclui JSON e um harness de testes mínimos, para facilitar a auditoria e a compilação em qualquer ambiente. As exceções ficam fora do núcleo e são opcionais: o OpenSSL, no alvo `sentinela_crypto` (criptografia não se escreve à mão), e o cpp-httplib, só no `sentinela-proxy`.
 - **Sem `std::regex`.** Scanners de uma passada são mais rápidos e validam enquanto leem.
 - **Extensão por interfaces.** Detectores, substituições e relatórios são injetados, sem editar quem os usa.
 
@@ -372,8 +420,9 @@ Opções do CMake:
 
 - `-DSENTINELA_TRAIN_MODEL=OFF` desativa o treino do modelo na compilação;
 - `-DSENTINELA_CRYPTO=AUTO|ON|OFF` controla a cifra do mapa (padrão `AUTO`: ativa se encontrar o OpenSSL 3);
+- `-DSENTINELA_PROXY=OFF` deixa de compilar o `sentinela-proxy` (ele também exige o OpenSSL 3);
 - `-DSENTINELA_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug` compila com AddressSanitizer e UBSan.
 
 ## Licença
 
-[MIT](LICENSE)
+[MIT](LICENSE). O `third_party/cpp-httplib` mantém a licença MIT original do autor.

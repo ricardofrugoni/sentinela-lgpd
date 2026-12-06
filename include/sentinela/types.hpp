@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 namespace sentinela {
 
@@ -35,6 +36,8 @@ inline constexpr std::size_t kEntityTypeCount = kPatternEntityTypes.size() + kMo
 
 [[nodiscard]] std::string_view to_string(EntityType type) noexcept;
 [[nodiscard]] std::optional<EntityType> parse_entity_type(std::string_view name) noexcept;
+// "cpf,email,nome": lança std::invalid_argument com o nome desconhecido ou se a lista estiver vazia.
+[[nodiscard]] std::vector<EntityType> parse_entity_type_list(std::string_view list);
 
 struct Match {
     EntityType type;

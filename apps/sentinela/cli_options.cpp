@@ -48,19 +48,11 @@ struct RawArguments {
 };
 
 std::vector<EntityType> parse_types(std::string_view list) {
-    std::vector<EntityType> types;
-    while (!list.empty()) {
-        const std::size_t comma = list.find(',');
-        const std::string_view name = list.substr(0, comma);
-        if (!name.empty()) {
-            const auto type = parse_entity_type(name);
-            if (!type) throw UsageError("tipo desconhecido: " + std::string(name));
-            types.push_back(*type);
-        }
-        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+    try {
+        return parse_entity_type_list(list);
+    } catch (const std::invalid_argument& e) {
+        throw UsageError(std::string("--types: ") + e.what());
     }
-    if (types.empty()) throw UsageError("--types precisa de ao menos um tipo");
-    return types;
 }
 
 float parse_confidence(std::string_view text) {

@@ -2,6 +2,8 @@
 
 #include <stdexcept>
 
+#include "ascii.hpp"
+
 namespace sentinela::json {
 namespace {
 
@@ -10,6 +12,7 @@ constexpr unsigned kHighSurrogateLast = 0xDBFF;
 constexpr unsigned kLowSurrogateFirst = 0xDC00;
 constexpr unsigned kLowSurrogateLast = 0xDFFF;
 constexpr unsigned kFirstControlCharAbove = 0x20;
+constexpr int kMaxDepth = 256;
 
 void append_utf8(std::string& out, unsigned code_point) {
     const auto put = [&](unsigned byte) { out.push_back(static_cast<char>(byte)); };
@@ -64,14 +67,90 @@ public:
         return members;
     }
 
+    Value parse_document() {
+        Value value = parse_value(0);
+        expect_end();
+        return value;
+    }
+
 private:
+    Value parse_value(int depth) {
+        if (depth > kMaxDepth) fail("aninhamento profundo demais");
+        skip_whitespace();
+        if (pos_ >= text_.size()) fail("valor ausente");
+        switch (text_[pos_]) {
+            case '{': return parse_object_value(depth);
+            case '[': return parse_array(depth);
+            case '"': return parse_string();
+            case 't': return parse_literal("true", Value(true));
+            case 'f': return parse_literal("false", Value(false));
+            case 'n': return parse_literal("null", Value(nullptr));
+            default: return parse_number();
+        }
+    }
+
+    Value parse_object_value(int depth) {
+        Value::Object members;
+        expect('{');
+        if (consume('}')) return members;
+        do {
+            std::string key = parse_string();
+            expect(':');
+            members.emplace_back(std::move(key), parse_value(depth + 1));
+        } while (consume(','));
+        expect('}');
+        return members;
+    }
+
+    Value parse_array(int depth) {
+        Value::Array items;
+        expect('[');
+        if (consume(']')) return items;
+        do {
+            items.push_back(parse_value(depth + 1));
+        } while (consume(','));
+        expect(']');
+        return items;
+    }
+
+    Value parse_literal(std::string_view literal, Value value) {
+        if (text_.substr(pos_, literal.size()) != literal) fail("literal inválido");
+        pos_ += literal.size();
+        return value;
+    }
+
+    std::size_t skip_digits() noexcept {
+        const std::size_t begin = pos_;
+        while (pos_ < text_.size() && ascii::is_digit(text_[pos_])) ++pos_;
+        return pos_ - begin;
+    }
+
+    // Gramática do RFC 8259: -?(0|[1-9]d*)(.d+)?([eE][+-]?d+)?
+    Value parse_number() {
+        const std::size_t begin = pos_;
+        if (text_[pos_] == '-') ++pos_;
+        const bool leading_zero = pos_ < text_.size() && text_[pos_] == '0';
+        const std::size_t integer_digits = skip_digits();
+        if (integer_digits == 0 || (leading_zero && integer_digits > 1)) fail("número inválido");
+        if (pos_ < text_.size() && text_[pos_] == '.') {
+            ++pos_;
+            if (skip_digits() == 0) fail("número inválido");
+        }
+        if (pos_ < text_.size() && (text_[pos_] == 'e' || text_[pos_] == 'E')) {
+            ++pos_;
+            if (pos_ < text_.size() && (text_[pos_] == '+' || text_[pos_] == '-')) ++pos_;
+            if (skip_digits() == 0) fail("número inválido");
+        }
+        return Value::Number{std::string(text_.substr(begin, pos_ - begin))};
+    }
+
     [[noreturn]] void fail(const char* reason) const {
         throw std::runtime_error("JSON inválido (posição " + std::to_string(pos_) + "): " + reason);
     }
 
     void expect_end() {
         skip_whitespace();
-        if (pos_ != text_.size()) fail("conteúdo após o fim do objeto");
+        if (pos_ != text_.size()) fail("conteúdo após o fim do documento");
     }
 
     void skip_whitespace() noexcept {
@@ -184,6 +263,120 @@ std::string escape(std::string_view s) {
 
 std::vector<std::pair<std::string, std::string>> parse_string_object(std::string_view text) {
     return Parser(text).parse_object();
+}
+
+namespace {
+
+[[noreturn]] void wrong_type(const char* expected) {
+    throw std::runtime_error(std::string("JSON: esperado ") + expected);
+}
+
+void write(std::string& out, const Value& value);
+
+struct Writer {
+    std::string& out;
+
+    void operator()(std::nullptr_t) const { out += "null"; }
+    void operator()(bool b) const { out += b ? "true" : "false"; }
+    void operator()(const Value::Number& n) const { out += n.text; }
+    void operator()(const std::string& s) const {
+        out += '"';
+        out += escape(s);
+        out += '"';
+    }
+    void operator()(const Value::Array& items) const {
+        out += '[';
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (i > 0) out += ',';
+            write(out, items[i]);
+        }
+        out += ']';
+    }
+    void operator()(const Value::Object& members) const {
+        out += '{';
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            if (i > 0) out += ',';
+            (*this)(members[i].first);
+            out += ':';
+            write(out, members[i].second);
+        }
+        out += '}';
+    }
+};
+
+}  // namespace
+
+bool Value::is_true() const noexcept {
+    const bool* b = std::get_if<bool>(&data_);
+    return b != nullptr && *b;
+}
+
+std::string& Value::as_string() {
+    if (!is_string()) wrong_type("string");
+    return std::get<std::string>(data_);
+}
+
+const std::string& Value::as_string() const {
+    if (!is_string()) wrong_type("string");
+    return std::get<std::string>(data_);
+}
+
+Value::Array& Value::as_array() {
+    if (!is_array()) wrong_type("array");
+    return std::get<Array>(data_);
+}
+
+const Value::Array& Value::as_array() const {
+    if (!is_array()) wrong_type("array");
+    return std::get<Array>(data_);
+}
+
+Value::Object& Value::as_object() {
+    if (!is_object()) wrong_type("objeto");
+    return std::get<Object>(data_);
+}
+
+const Value::Object& Value::as_object() const {
+    if (!is_object()) wrong_type("objeto");
+    return std::get<Object>(data_);
+}
+
+Value* Value::find(std::string_view key) & noexcept {
+    auto* members = std::get_if<Object>(&data_);
+    if (members == nullptr) return nullptr;
+    for (auto& [name, value] : *members) {
+        if (name == key) return &value;
+    }
+    return nullptr;
+}
+
+const Value* Value::find(std::string_view key) const& noexcept { return const_cast<Value*>(this)->find(key); }
+
+std::string_view Value::string_at(std::string_view key) const& noexcept {
+    const Value* member = find(key);
+    if (member == nullptr || !member->is_string()) return {};
+    return std::get<std::string>(member->data_);
+}
+
+Value& Value::set(std::string_view key, Value value) {
+    if (Value* existing = find(key)) return *existing = std::move(value);
+    auto& members = as_object();
+    members.emplace_back(std::string(key), std::move(value));
+    return members.back().second;
+}
+
+namespace {
+
+void write(std::string& out, const Value& value) { value.visit(Writer{out}); }
+
+}  // namespace
+
+Value parse(std::string_view text) { return Parser(text).parse_document(); }
+
+std::string serialize(const Value& value) {
+    std::string out;
+    write(out, value);
+    return out;
 }
 
 }  // namespace sentinela::json

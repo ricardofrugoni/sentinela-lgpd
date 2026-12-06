@@ -1,6 +1,8 @@
 #include "sentinela/types.hpp"
 
 #include <algorithm>
+#include <stdexcept>
+#include <string>
 
 #include "ascii.hpp"
 
@@ -45,6 +47,22 @@ std::optional<EntityType> parse_entity_type(std::string_view name) noexcept {
         if (iequals(name, entry.canonical) || iequals(name, entry.alias)) return entry.type;
     }
     return std::nullopt;
+}
+
+std::vector<EntityType> parse_entity_type_list(std::string_view list) {
+    std::vector<EntityType> types;
+    while (!list.empty()) {
+        const std::size_t comma = list.find(',');
+        const std::string_view name = list.substr(0, comma);
+        if (!name.empty()) {
+            const auto type = parse_entity_type(name);
+            if (!type) throw std::invalid_argument("tipo desconhecido: " + std::string(name));
+            types.push_back(*type);
+        }
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+    }
+    if (types.empty()) throw std::invalid_argument("a lista de tipos precisa de ao menos um tipo");
+    return types;
 }
 
 }  // namespace sentinela

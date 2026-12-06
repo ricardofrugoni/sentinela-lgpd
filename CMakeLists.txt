@@ -19,6 +19,7 @@ option(SENTINELA_SANITIZE "Compila com AddressSanitizer e UBSan" OFF)
 option(SENTINELA_TRAIN_MODEL "Treina o modelo de nomes e endereços durante a compilação" ON)
 set(SENTINELA_CRYPTO AUTO CACHE STRING "Criptografia do mapa com OpenSSL 3: AUTO (se encontrado), ON ou OFF")
 set_property(CACHE SENTINELA_CRYPTO PROPERTY STRINGS AUTO ON OFF)
+option(SENTINELA_PROXY "Compila o sentinela-proxy (exige OpenSSL 3 com TLS)" ON)
 
 add_library(sentinela_warnings INTERFACE)
 if(MSVC)
@@ -45,6 +46,7 @@ add_library(sentinela_core
   src/token_syntax.cpp
   src/map_format.cpp
   src/vault.cpp
+  src/stream_restorer.cpp
   src/masking.cpp
   src/redactor.cpp
   src/json.cpp
@@ -103,6 +105,34 @@ target_link_libraries(sentinela-train PRIVATE sentinela::core sentinela_warnings
 
 install(TARGETS sentinela sentinela-train RUNTIME DESTINATION bin)
 
+# Proxy HTTP: cpp-httplib vendorizado e TLS do OpenSSL, só neste alvo.
+if(SENTINELA_PROXY AND SENTINELA_HAS_CRYPTO AND TARGET OpenSSL::SSL)
+  set(SENTINELA_HAS_PROXY ON)
+  find_package(Threads REQUIRED)
+  add_library(sentinela_proxy_lib STATIC
+    apps/sentinela-proxy/sse.cpp
+    apps/sentinela-proxy/api_dialect.cpp
+    apps/sentinela-proxy/session_store.cpp
+    apps/sentinela-proxy/audit_log.cpp
+    apps/sentinela-proxy/upstream.cpp
+    apps/sentinela-proxy/proxy_server.cpp
+    apps/sentinela-proxy/proxy_options.cpp)
+  target_include_directories(sentinela_proxy_lib PUBLIC ${PROJECT_SOURCE_DIR}/apps/sentinela-proxy)
+  target_include_directories(sentinela_proxy_lib SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cpp-httplib)
+  target_compile_definitions(sentinela_proxy_lib PUBLIC CPPHTTPLIB_OPENSSL_SUPPORT)
+  target_link_libraries(sentinela_proxy_lib
+    PUBLIC sentinela::core OpenSSL::SSL OpenSSL::Crypto Threads::Threads
+    PRIVATE sentinela_warnings)
+
+  add_executable(sentinela-proxy apps/sentinela-proxy/main.cpp)
+  target_link_libraries(sentinela-proxy PRIVATE sentinela_proxy_lib sentinela_warnings)
+  install(TARGETS sentinela-proxy RUNTIME DESTINATION bin)
+  message(STATUS "Sentinela: sentinela-proxy habilitado")
+else()
+  set(SENTINELA_HAS_PROXY OFF)
+  message(STATUS "Sentinela: sentinela-proxy desabilitado (exige SENTINELA_PROXY=ON e OpenSSL 3 com TLS)")
+endif()
+
 if(SENTINELA_TRAIN_MODEL)
   set(SENTINELA_MODEL ${CMAKE_BINARY_DIR}/models/sentinela-ner.bin)
   add_custom_command(
@@ -126,6 +156,7 @@ if(SENTINELA_BUILD_TESTS)
     tests/test_masking.cpp
     tests/test_redactor.cpp
     tests/test_json.cpp
+    tests/test_stream_restorer.cpp
     tests/test_ner.cpp)
   target_include_directories(sentinela_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(sentinela_tests PRIVATE sentinela::core sentinela_warnings)
@@ -134,6 +165,14 @@ if(SENTINELA_BUILD_TESTS)
     target_link_libraries(sentinela_tests PRIVATE sentinela::crypto OpenSSL::Crypto)
   endif()
   add_test(NAME unit COMMAND sentinela_tests)
+  if(SENTINELA_HAS_PROXY)
+    add_executable(sentinela_proxy_tests tests/test_main.cpp tests/test_proxy.cpp)
+    target_link_libraries(sentinela_proxy_tests PRIVATE sentinela_proxy_lib sentinela_warnings)
+    add_test(NAME proxy COMMAND sentinela_proxy_tests)
+    if(SENTINELA_TRAIN_MODEL)
+      set_tests_properties(proxy PROPERTIES ENVIRONMENT "SENTINELA_TEST_MODEL=${SENTINELA_MODEL}")
+    endif()
+  endif()
   add_test(NAME cli_roundtrip
     COMMAND ${CMAKE_COMMAND}
       -DSENTINELA=$<TARGET_FILE:sentinela>
