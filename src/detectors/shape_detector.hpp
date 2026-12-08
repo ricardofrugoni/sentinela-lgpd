@@ -8,7 +8,8 @@
 
 namespace sentinela::detail {
 
-// Padrão: 'd' dígito, 'L' letra maiúscula, 'X' dígito ou letra maiúscula; o resto é literal.
+// Padrão: 'd' dígito, 'L' letra maiúscula, 'X' dígito ou letra maiúscula, 'A' dígito ou letra;
+// o resto é literal.
 struct Shape {
     std::string_view pattern;
     bool formatted;

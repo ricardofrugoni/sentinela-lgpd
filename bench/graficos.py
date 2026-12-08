@@ -1,8 +1,9 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["matplotlib>=3.8"]
+# dependencies = ["matplotlib>=3.8", "fonttools>=4.50", "brotli>=1.1"]
 # ///
-"""Gera os gráficos do benchmark a partir de bench/resultados.json, em versão clara e escura.
+"""Gera os gráficos do benchmark a partir de bench/resultados.json, em versão clara e escura,
+com o tema das imagens do README (docs/media/tema.py).
 
 Uso: uv run bench/graficos.py [--saida docs/media]
 """
@@ -11,15 +12,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
 
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "docs" / "media"))
+import tema as tema_readme
+
 SENTINELA = "Sentinela (+ modelo)"
 PRESIDIO = "Presidio"
 ORDEM_TIPOS = ["CPF", "CNPJ", "CEP", "PLACA", "TELEFONE", "EMAIL", "CARTAO", "NOME", "ENDERECO"]
@@ -38,11 +44,10 @@ class Tema:
     presidio: str
 
 
-# Paleta categórica validada (azul e laranja, contraste e daltonismo) em cada modo.
-TEMAS = [
-    Tema("claro", "#ffffff", "#191919", "#666666", "#e6e6e6", "#257de0", "#f47230"),
-    Tema("escuro", "#0d1117", "#efefef", "#9c9c9c", "#2a2f36", "#338ced", "#e76624"),
-]
+# O Sentinela em azul de marca e a referência em neutro: o laranja fica reservado ao dado pessoal real.
+TEMAS = [Tema(t.nome, t.fundo, t.tinta, t.apagado, t.linha, t.serie_principal, t.serie_referencia)
+         for t in tema_readme.TEMAS]
+FAMILIA = "Atkinson Hyperlegible Next"
 
 
 def numero(valor: float, casas: int) -> str:
@@ -50,7 +55,9 @@ def numero(valor: float, casas: int) -> str:
 
 
 def preparar(tema: Tema, largura: float, altura: float):
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11, "svg.fonttype": "path"})
+    for peso in (400, 700):
+        font_manager.fontManager.addfont(str(tema_readme.fonte_estatica(tema_readme.SANS, peso)))
+    plt.rcParams.update({"font.family": FAMILIA, "font.size": 11, "svg.fonttype": "path"})
     figura = plt.figure(figsize=(largura, altura), facecolor=tema.fundo)
     return figura
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1 (2026-12-08)
+
+- **CNPJ alfanumérico em minúsculas** (`12.abc.345/01de-35`) passa a ser detectado quando escrito com a pontuação. Sem pontuação, continua exigindo maiúsculas, para não confundir logins como `mariasouza1985`.
+- `restore` recusa `--types` e `--min-confidence`, que antes eram aceitas e ignoradas em silêncio.
+- README reorganizado: uma apresentação em linguagem simples, com uma animação de como funciona o cofre, antes da parte técnica.
+- Imagens da documentação refeitas em SVG, com tema claro e escuro e a fonte Atkinson Hyperlegible: animação do cofre, terminal animado, diagrama do fluxo e gráficos do benchmark.
+- Aviso de copyright preenchido no `LICENSE`, no lugar do apêndice genérico de instruções da Apache-2.0.
+
+### Binários
+
+`sentinela-0.2.1-linux-x86_64.tar.gz` traz `sentinela`, `sentinela-proxy` e o modelo treinado `sentinela-ner.bin`. Requer Linux x86_64 com glibc 2.39 ou mais nova (Ubuntu 24.04+, Debian 13+) e OpenSSL 3 (`libssl3`).
+
+```console
+$ tar -xzf sentinela-0.2.1-linux-x86_64.tar.gz && cd sentinela-0.2.1-linux-x86_64
+$ echo "CPF 529.982.247-25, falar com Helena Prado" | ./sentinela redact --model sentinela-ner.bin --map mapa.json
+```
+
 ## 0.2.0 (2026-12-06)
 
 - **Proxy HTTP (`sentinela-proxy`)** compatível com as APIs da Anthropic (Messages) e da OpenAI (Chat Completions), com e sem streaming: basta trocar a `base_url` do SDK. Os tokens são restaurados mesmo quando chegam partidos entre eventos SSE.

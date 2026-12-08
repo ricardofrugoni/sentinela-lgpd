@@ -42,6 +42,8 @@ if(NOT err MATCHES "aviso: 1 token não restaurado: \\[TELEFONE_9\\]")
 endif()
 run(1 "${SENTINELA}" restore --strict --map "${WORK}/mapa.json" "${WORK}/desconhecido.txt")
 run(2 "${SENTINELA}" scan --strict "${INPUT}")
+run(2 "${SENTINELA}" restore --types cpf --map "${WORK}/mapa.json" "${WORK}/desconhecido.txt")
+run(2 "${SENTINELA}" restore --min-confidence 0.3 --map "${WORK}/mapa.json" "${WORK}/desconhecido.txt")
 
 # O original precisa reprovar no --check.
 run(1 "${SENTINELA}" scan --check "${INPUT}")

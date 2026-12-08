@@ -13,6 +13,7 @@ bool matches_class(char pattern, char c) noexcept {
         case 'd': return ascii::is_digit(c);
         case 'L': return ascii::is_upper(c);
         case 'X': return ascii::is_digit(c) || ascii::is_upper(c);
+        case 'A': return ascii::is_alnum(c);
         default: return c == pattern;
     }
 }

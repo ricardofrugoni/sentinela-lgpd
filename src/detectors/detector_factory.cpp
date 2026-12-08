@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
+#include "ascii.hpp"
 #include "detectors/credit_card_detector.hpp"
 #include "detectors/email_detector.hpp"
 #include "detectors/phone_detector.hpp"
@@ -31,7 +33,9 @@ float score_cpf(std::string_view compact, bool formatted) {
 }
 
 float score_cnpj(std::string_view compact, bool formatted) {
-    if (validate::cnpj(compact)) return kValidChecksum;
+    std::string upper(compact);
+    std::transform(upper.begin(), upper.end(), upper.begin(), ascii::to_upper);
+    if (validate::cnpj(upper)) return kValidChecksum;
     const bool numeric = std::all_of(compact.begin(), compact.end(), [](char c) { return c >= '0' && c <= '9'; });
     return formatted && numeric ? kFormattedWithInvalidChecksum : kRejected;
 }
@@ -55,7 +59,8 @@ std::unique_ptr<Detector> make_detector(EntityType type) {
         case EntityType::Cpf:
             return shape_detector(type, {{"ddd.ddd.ddd-dd", true}, {"ddddddddddd", false}}, score_cpf);
         case EntityType::Cnpj:
-            return shape_detector(type, {{"XX.XXX.XXX/XXXX-dd", true}, {"XXXXXXXXXXXXdd", false}}, score_cnpj);
+            // Minúsculas só com pontuação: sem ela, um login como "mariasouza1985" passaria 1 vez em 100.
+            return shape_detector(type, {{"AA.AAA.AAA/AAAA-dd", true}, {"XXXXXXXXXXXXdd", false}}, score_cnpj);
         case EntityType::Cep:
             return shape_detector(type, {{"ddddd-ddd", true}, {"dd.ddd-ddd", true}}, score_cep);
         case EntityType::Plate:

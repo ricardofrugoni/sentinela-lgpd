@@ -8,3 +8,5 @@ Inclui software de terceiros:
   licença MIT: third_party/cpp-httplib/LICENSE.
 - Lista de prenomes da API de Nomes do IBGE (Censo 2010), dados públicos:
   tools/train/data/prenomes-ibge.txt.
+- Fontes Atkinson Hyperlegible Next e Atkinson Hyperlegible Mono, usadas só nas imagens da
+  documentação, SIL Open Font License 1.1: docs/media/fontes/.

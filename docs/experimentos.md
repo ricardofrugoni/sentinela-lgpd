@@ -106,7 +106,7 @@ O treino leva cerca de 1,5 s (60 mil frases, 6 épocas).
 - O Presidio 2.2.366 não tem reconhecedores brasileiros (CPF, CNPJ, CEP ou placa). Ele foi configurado com spaCy `pt_core_news_lg` e os reconhecedores de e-mail, cartão, telefone (região BR) e entidades do spaCy.
 - **O Presidio ganha em nome** no casamento exato (0,85 contra 0,81). Por sobreposição, o Sentinela fica com 0,94 e o Presidio com 0,87: parte da diferença é convenção de limites.
 - **Erros do Sentinela encontrados:**
-  - placas e CNPJs alfanuméricos em minúsculas (`abc-6420`, `32.gjg.z55/0001-55`) não são detectados;
+  - placas e CNPJs alfanuméricos em minúsculas (`abc-6420`, `32.gjg.z55/0001-55`) não são detectados. O CNPJ foi corrigido depois: em minúsculas, é aceito quando formatado, porque sem pontuação um login como `mariasouza1985` passaria no dígito verificador cerca de 1 vez em 100;
   - protocolos de 11 dígitos que começam com DDD válido seguido de 9 são marcados como celular, uma ambiguidade real do dado.
 
 ## Mapa cifrado

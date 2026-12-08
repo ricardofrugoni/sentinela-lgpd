@@ -45,6 +45,7 @@ struct RawArguments {
     std::vector<std::string_view> positional;
     bool mode_given = false;
     bool types_given = false;
+    bool min_confidence_given = false;
 };
 
 std::vector<EntityType> parse_types(std::string_view list) {
@@ -93,6 +94,7 @@ RawArguments parse_flags(int argc, char** argv, CliOptions& options) {
             raw.types_given = true;
         } else if (arg == "--min-confidence") {
             options.scan.min_confidence = parse_confidence(value());
+            raw.min_confidence_given = true;
         } else if (arg == "--mode") {
             options.mode = parse_mode(value());
             raw.mode_given = true;
@@ -156,7 +158,10 @@ void validate_combination(const RawArguments& raw, const CliOptions& o) {
     if (scan && o.map_path) throw UsageError("--map não vale para scan");
     if (restore && !o.map_path) throw UsageError("restore precisa de --map");
     if (redact && o.map_path && o.mode != RedactMode::Tag) throw UsageError("--map só faz sentido no modo tag");
-    if (restore && o.model_path) throw UsageError("--model não vale para restore");
+    if (restore && (o.model_path || raw.types_given || raw.min_confidence_given)) {
+        throw UsageError("--model, --types e --min-confidence não valem para restore");
+    }
+    if (map && raw.min_confidence_given) throw UsageError("map aceita só --password-file");
     const bool needs_model = std::any_of(o.scan.types.begin(), o.scan.types.end(), requires_model);
     if (needs_model && !o.model_path && !map) throw UsageError("nome e endereco exigem --model");
 }

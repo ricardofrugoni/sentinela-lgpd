@@ -51,6 +51,13 @@ TEST_CASE(cnpj_numerico_e_alfanumerico) {
     CHECK_EQ(found("NOVO 12ABC34501DE35"), "CNPJ:12ABC34501DE35");
 }
 
+TEST_CASE(cnpj_alfanumerico_em_minusculas_so_formatado) {
+    CHECK_EQ(found("cnpj 12.abc.345/01de-35"), "CNPJ:12.abc.345/01de-35");
+    CHECK_EQ(found("cnpj 12.Abc.345/01dE-35"), "CNPJ:12.Abc.345/01dE-35");
+    CHECK_EQ(found("cnpj 12.abc.345/01de-36"), "");
+    CHECK_EQ(found("login 12abc34501de35"), "");
+}
+
 TEST_CASE(email) {
     CHECK_EQ(found("Fale com Joao.Silva+crm@empresa.com.br."), "EMAIL:Joao.Silva+crm@empresa.com.br");
     CHECK_EQ(found("<ana@x.io>"), "EMAIL:ana@x.io");
