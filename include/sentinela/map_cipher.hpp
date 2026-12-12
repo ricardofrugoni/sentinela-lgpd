@@ -27,7 +27,7 @@ public:
 // Detecta o formato pelo cabeçalho mágico; mapas JSON antigos não o têm.
 [[nodiscard]] bool is_sealed_map(std::string_view content) noexcept;
 
-// nullptr quando o build não tem criptografia (SENTINELA_CRYPTO desligado ou OpenSSL ausente).
+// Implementação com OpenSSL 3 (alvo sentinela::crypto); nunca devolve nullptr.
 [[nodiscard]] std::unique_ptr<MapCipher> make_map_cipher();
 
 // Sobrescreve a memória de forma que o compilador não possa eliminar a escrita.

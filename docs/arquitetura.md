@@ -18,7 +18,7 @@ include/sentinela/        API pública
 src/
   detectors/              shape (CPF, CNPJ, CEP, placa), email, phone, credit_card, boundaries, factory
   ner/                    labels (BIO), features, model_data (pesos), decoder (Viterbi), trainer
-  crypto/                 alvo opcional sentinela_crypto: primitivas OpenSSL, OpenSslMapCipher, stub sem cripto
+  crypto/                 alvo sentinela_crypto, fora do núcleo: primitivas OpenSSL e OpenSslMapCipher
   map_format.cpp          detecção do cabeçalho SNTLMAP1 e apagamento seguro (no núcleo)
   utf8.hpp, ascii.hpp     utilitários sem locale
 apps/sentinela/           CLI: cli_options, commands, scan_report, file_io, password, map_store, main
@@ -157,7 +157,7 @@ cliente ─► httplib::Server ─► ApiDialect::anonymize_request ─► Upstr
 | D6 | NER linear + Viterbi, não rede neural | treina em ~2 s, roda em CPU com 23 MB, totalmente explicável; suficiente para endereço (F1 0,93) |
 | D7 | Corpus sintético com divisão disjunta | não há corpus brasileiro de conversas anotado e livre; a divisão mede generalização, não memorização |
 | D8 | Modelo treinado no build (`SENTINELA_TRAIN_MODEL`) | não versionar binários; o build é reprodutível e determinístico |
-| D9 | OpenSSL 3 num alvo opcional, atrás de `MapCipher` | criptografia não se escreve à mão; o núcleo segue sem dependências e o build sem OpenSSL continua funcionando |
+| D9 | OpenSSL 3 obrigatório para os programas, fora do núcleo, atrás de `MapCipher` | criptografia não se escreve à mão; o núcleo segue sem dependências; um só build, sempre com mapa cifrado e proxy, porque um build sem criptografia gravaria mapas em texto claro sem que ninguém percebesse |
 | D10 | scrypt (N = 2¹⁶, r = 8, p = 1) em vez de PBKDF2 | resistente a GPU por exigir 64 MiB por tentativa; disponível no OpenSSL 3 sem outra biblioteca |
 | D11 | Proxy como binário separado, com cpp-httplib vendorizado | a CLI segue sem dependências; um único header MIT, fixado numa versão e atualizado de forma explícita |
 | D12 | DOM JSON próprio em vez de uma biblioteca | mantém o núcleo sem dependências; preserva ordem das chaves e o texto dos números, para o provedor receber o mesmo JSON com só o texto trocado |

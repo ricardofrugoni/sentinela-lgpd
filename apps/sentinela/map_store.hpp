@@ -26,13 +26,12 @@ public:
     void decrypt_in_place(const std::string& path);
 
 private:
-    [[nodiscard]] const MapCipher& cipher() const;
     [[nodiscard]] const Password& password_for_reading();
     [[nodiscard]] const Password& password_for_new_encryption();
     [[nodiscard]] std::string decode(const std::string& path, const std::string& content);
 
     std::ostream& err_;
-    std::unique_ptr<MapCipher> cipher_;
+    std::unique_ptr<const MapCipher> cipher_;
     std::optional<Password> password_;
 };
 

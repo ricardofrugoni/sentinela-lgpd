@@ -4,6 +4,8 @@
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![núcleo sem dependências](https://img.shields.io/badge/n%C3%BAcleo-sem%20depend%C3%AAncias-brightgreen) ![licença Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue)
 
+**Para desenvolvedores:** [Início rápido](#início-rápido) · [Como usar](#como-usar) · [Parte técnica](#parte-técnica)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/cofre-escuro.svg">
   <img src="docs/media/cofre-claro.svg" alt="Animação em 6 passos. 1: você escreve uma mensagem com o nome, o CPF e o celular de uma cliente. 2: cada dado vai para um cofre e deixa no lugar uma etiqueta, como [NOME_1]. 3: o cofre fica no seu computador, trancado com a sua senha. 4: só a mensagem com etiquetas vai para a IA. 5: a IA responde usando as mesmas etiquetas. 6: com a senha, o cofre devolve os dados reais na resposta." width="100%">
@@ -147,11 +149,25 @@ aviso: 1 token não restaurado: [CPF_7]
 
 ## Início rápido
 
-**Binários prontos:** cada [release](https://github.com/ricardofrugoni/sentinela-lgpd/releases) traz `sentinela`, `sentinela-proxy` e o modelo treinado para Linux x86_64 (glibc 2.39+, como Ubuntu 24.04, e OpenSSL 3). Basta descompactar e usar `--model sentinela-ner.bin`.
-
-**A partir do código:** requer um compilador C++20 (GCC 11+ ou Clang 14+) e CMake 3.20+. Sem CMake instalado, use `uvx cmake` no lugar de `cmake`. Para cifrar o mapa e compilar o `sentinela-proxy`, instale também o OpenSSL 3 (`sudo apt install libssl-dev`); sem ele, a CLI compila do mesmo jeito, com o mapa só em texto claro e sem o proxy.
+**Binários prontos:** a [release](https://github.com/ricardofrugoni/sentinela-lgpd/releases) mais recente traz `sentinela`, `sentinela-proxy` e o modelo treinado para Linux x86_64 (glibc 2.39+, como Ubuntu 24.04, e OpenSSL 3). Baixe, confira o hash e rode o primeiro `scan`:
 
 ```console
+$ curl -LO https://github.com/ricardofrugoni/sentinela-lgpd/releases/latest/download/sentinela-linux-x86_64.tar.gz
+$ curl -LO https://github.com/ricardofrugoni/sentinela-lgpd/releases/latest/download/SHA256SUMS
+$ sha256sum -c --ignore-missing SHA256SUMS
+sentinela-linux-x86_64.tar.gz: OK
+$ tar -xzf sentinela-linux-x86_64.tar.gz && cd sentinela-linux-x86_64
+$ echo "Sou a Helena Prado, CPF 529.982.247-25." | ./sentinela scan --model sentinela-ner.bin
+1:7      NOME      0.99  H***** P****
+1:25     CPF       0.99  ***.982.247-**
+
+Total: 2 (CPF: 1, NOME: 1)
+```
+
+**A partir do código:** requer um compilador C++20 (GCC 11+ ou Clang 14+), CMake 3.20+ e o OpenSSL 3 com os arquivos de desenvolvimento. Sem o OpenSSL, a configuração para e diz o que instalar (Fedora: `openssl-devel`; macOS: `brew install openssl@3`).
+
+```console
+$ sudo apt install g++ cmake libssl-dev            # Debian e Ubuntu
 $ git clone https://github.com/ricardofrugoni/sentinela-lgpd.git && cd sentinela-lgpd
 $ cmake -S . -B build && cmake --build build -j     # também treina build/models/sentinela-ner.bin (~1,5 s)
 $ ctest --test-dir build --output-on-failure
@@ -413,7 +429,7 @@ A metodologia completa e as tabelas detalhadas estão em [`bench/resultados.md`]
 
 Decisões de projeto:
 
-- **Sem dependências no núcleo.** Inclui JSON e um harness de testes mínimos, para facilitar a auditoria e a compilação em qualquer ambiente. As exceções ficam fora do núcleo e são opcionais: o OpenSSL, no alvo `sentinela_crypto` (criptografia não se escreve à mão), e o cpp-httplib, só no `sentinela-proxy`.
+- **Sem dependências no núcleo.** Inclui JSON e um harness de testes mínimos, para facilitar a auditoria e a compilação em qualquer ambiente. As exceções ficam fora do núcleo: o OpenSSL 3, obrigatório para os programas e isolado no alvo `sentinela_crypto` e no proxy (criptografia não se escreve à mão), e o cpp-httplib, só no `sentinela-proxy`. Não existe build sem criptografia: sem o OpenSSL, a configuração para.
 - **Sem `std::regex`.** Scanners de uma passada são mais rápidos e validam enquanto leem.
 - **Extensão por interfaces.** Detectores, substituições e relatórios são injetados, sem editar quem os usa.
 
@@ -435,7 +451,7 @@ include/sentinela/     API pública
 src/detectors/         um arquivo por detector
 src/ner/               features, pesos, Viterbi e serialização do modelo
 src/token_syntax.*     reconhecimento de tokens e de suas variações
-src/crypto/            AES-256-GCM e scrypt com OpenSSL 3, isolados num alvo opcional
+src/crypto/            AES-256-GCM e scrypt com OpenSSL 3, isolados fora do núcleo
 src/stream_restorer.*  restauração de texto que chega em pedaços
 apps/sentinela/        CLI: opções, comandos, relatórios, E/S, mapa cifrado
 apps/sentinela-proxy/  proxy HTTP: dialetos de API, SSE, sessões, auditoria
@@ -448,8 +464,6 @@ docs/                  produto, arquitetura e experimentos
 ```
 
 - `-DSENTINELA_TRAIN_MODEL=OFF` desativa o treino do modelo na compilação;
-- `-DSENTINELA_CRYPTO=AUTO|ON|OFF` controla a cifra do mapa (padrão `AUTO`: ativa se encontrar o OpenSSL 3);
-- `-DSENTINELA_PROXY=OFF` deixa de compilar o `sentinela-proxy` (ele também exige o OpenSSL 3);
 - `-DSENTINELA_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug` compila com AddressSanitizer e UBSan.
 
 </details>

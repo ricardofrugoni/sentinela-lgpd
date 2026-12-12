@@ -1,5 +1,5 @@
 # Teste ponta a ponta do mapa cifrado.
-# Uso: cmake -DSENTINELA=<exe> -DHAS_CRYPTO=<ON|OFF> -DINPUT=<file> -DWORK=<dir> -P cli_map_crypto.cmake
+# Uso: cmake -DSENTINELA=<exe> -DINPUT=<file> -DWORK=<dir> -P cli_map_crypto.cmake
 
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
@@ -26,15 +26,6 @@ endfunction()
 file(WRITE "${WORK}/senha.txt" "correta\n")
 file(WRITE "${WORK}/errada.txt" "errada\n")
 set(map "${WORK}/mapa.snt")
-
-if(NOT HAS_CRYPTO)
-  # Sem OpenSSL: pedir cifra é erro claro, nunca gravação silenciosa em texto claro.
-  run(2 "${SENTINELA}" redact --map "${map}" --password-file "${WORK}/senha.txt" "${INPUT}")
-  if(NOT err MATCHES "não tem criptografia")
-    message(FATAL_ERROR "mensagem de erro sem criptografia inesperada:\n${err}")
-  endif()
-  return()
-endif()
 
 # Com senha, redact grava cifrado e restore devolve os originais.
 run(0 "${SENTINELA}" redact --map "${map}" --password-file "${WORK}/senha.txt" "${INPUT}")
@@ -69,6 +60,9 @@ unset(ENV{SENTINELA_MAP_PASSWORD})
 # Mapa JSON antigo: continua funcionando, com aviso; map encrypt/decrypt convertem os formatos.
 set(plain "${WORK}/antigo.json")
 run(0 "${SENTINELA}" redact --map "${plain}" "${INPUT}")
+if(NOT err MATCHES "mapa gravado em texto claro")
+  message(FATAL_ERROR "gravar o mapa sem senha deveria gerar aviso:\n${err}")
+endif()
 run(0 "${SENTINELA}" restore --map "${plain}" "${WORK}/anon.txt")
 if(NOT err MATCHES "texto claro")
   message(FATAL_ERROR "mapa em texto claro deveria gerar aviso:\n${err}")

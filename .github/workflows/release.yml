@@ -22,7 +22,6 @@ jobs:
         run: >
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=Release
-          -DSENTINELA_CRYPTO=ON
           -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
 
@@ -35,7 +34,8 @@ jobs:
       - name: Empacotar
         run: |
           version="${GITHUB_REF_NAME#v}"
-          name="sentinela-${version}-linux-x86_64"
+          # Sem versão no nome: o link releases/latest/download/... do README vale para qualquer versão.
+          name="sentinela-linux-x86_64"
           mkdir -p "dist/${name}"
           cp build/sentinela build/sentinela-proxy build/models/sentinela-ner.bin "dist/${name}/"
           cp LICENSE NOTICE README.md CHANGELOG.md "dist/${name}/"

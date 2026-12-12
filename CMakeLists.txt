@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(sentinela
-  VERSION 0.2.1
+  VERSION 0.3.0
   DESCRIPTION "Detecção e anonimização de dados pessoais (LGPD) antes do envio a LLMs"
   LANGUAGES CXX)
 
@@ -17,9 +17,6 @@ endif()
 option(SENTINELA_BUILD_TESTS "Compila os testes" ON)
 option(SENTINELA_SANITIZE "Compila com AddressSanitizer e UBSan" OFF)
 option(SENTINELA_TRAIN_MODEL "Treina o modelo de nomes e endereços durante a compilação" ON)
-set(SENTINELA_CRYPTO AUTO CACHE STRING "Criptografia do mapa com OpenSSL 3: AUTO (se encontrado), ON ou OFF")
-set_property(CACHE SENTINELA_CRYPTO PROPERTY STRINGS AUTO ON OFF)
-option(SENTINELA_PROXY "Compila o sentinela-proxy (exige OpenSSL 3 com TLS)" ON)
 
 add_library(sentinela_warnings INTERFACE)
 if(MSVC)
@@ -66,25 +63,22 @@ target_include_directories(sentinela_core
 target_compile_definitions(sentinela_core PUBLIC SENTINELA_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sentinela_core PRIVATE sentinela_warnings)
 
-# Única exceção à regra de "sem dependências": o OpenSSL fica isolado neste alvo, atrás de MapCipher.
-if(SENTINELA_CRYPTO STREQUAL "ON")
-  find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
-elseif(SENTINELA_CRYPTO STREQUAL "AUTO")
-  find_package(OpenSSL 3.0 COMPONENTS Crypto)
+# O núcleo segue sem dependências; os programas exigem o OpenSSL 3, isolado em sentinela_crypto (atrás de MapCipher)
+# e no proxy (TLS). Sem ele o build para: não existe versão sem criptografia.
+find_package(OpenSSL 3.0 COMPONENTS Crypto SSL)
+if(NOT OpenSSL_FOUND)
+  message(FATAL_ERROR
+    "O Sentinela exige o OpenSSL 3 com os arquivos de desenvolvimento.\n"
+    "  Debian/Ubuntu: sudo apt install libssl-dev\n"
+    "  Fedora/RHEL:   sudo dnf install openssl-devel\n"
+    "  macOS:         brew install openssl@3 e -DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)")
 endif()
-if(OpenSSL_FOUND AND NOT SENTINELA_CRYPTO STREQUAL "OFF")
-  set(SENTINELA_HAS_CRYPTO ON)
-  add_library(sentinela_crypto src/crypto/openssl_primitives.cpp src/crypto/openssl_map_cipher.cpp)
-  target_link_libraries(sentinela_crypto PRIVATE OpenSSL::Crypto)
-  message(STATUS "Sentinela: mapa criptografado com OpenSSL ${OPENSSL_VERSION}")
-else()
-  set(SENTINELA_HAS_CRYPTO OFF)
-  add_library(sentinela_crypto src/crypto/no_map_cipher.cpp)
-  message(STATUS "Sentinela: sem criptografia do mapa (OpenSSL 3 não encontrado ou SENTINELA_CRYPTO=OFF)")
-endif()
+message(STATUS "Sentinela: OpenSSL ${OPENSSL_VERSION}")
+
+add_library(sentinela_crypto src/crypto/openssl_primitives.cpp src/crypto/openssl_map_cipher.cpp)
 add_library(sentinela::crypto ALIAS sentinela_crypto)
 target_include_directories(sentinela_crypto PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(sentinela_crypto PUBLIC sentinela::core PRIVATE sentinela_warnings)
+target_link_libraries(sentinela_crypto PUBLIC sentinela::core PRIVATE OpenSSL::Crypto sentinela_warnings)
 
 add_executable(sentinela
   apps/sentinela/main.cpp
@@ -103,35 +97,27 @@ target_include_directories(sentinela-train PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_definitions(sentinela-train PRIVATE SENTINELA_DATA_DIR="${PROJECT_SOURCE_DIR}/tools/train/data")
 target_link_libraries(sentinela-train PRIVATE sentinela::core sentinela_warnings)
 
-install(TARGETS sentinela sentinela-train RUNTIME DESTINATION bin)
-
 # Proxy HTTP: cpp-httplib vendorizado e TLS do OpenSSL, só neste alvo.
-if(SENTINELA_PROXY AND SENTINELA_HAS_CRYPTO AND TARGET OpenSSL::SSL)
-  set(SENTINELA_HAS_PROXY ON)
-  find_package(Threads REQUIRED)
-  add_library(sentinela_proxy_lib STATIC
-    apps/sentinela-proxy/sse.cpp
-    apps/sentinela-proxy/api_dialect.cpp
-    apps/sentinela-proxy/session_store.cpp
-    apps/sentinela-proxy/audit_log.cpp
-    apps/sentinela-proxy/upstream.cpp
-    apps/sentinela-proxy/proxy_server.cpp
-    apps/sentinela-proxy/proxy_options.cpp)
-  target_include_directories(sentinela_proxy_lib PUBLIC ${PROJECT_SOURCE_DIR}/apps/sentinela-proxy)
-  target_include_directories(sentinela_proxy_lib SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cpp-httplib)
-  target_compile_definitions(sentinela_proxy_lib PUBLIC CPPHTTPLIB_OPENSSL_SUPPORT)
-  target_link_libraries(sentinela_proxy_lib
-    PUBLIC sentinela::core OpenSSL::SSL OpenSSL::Crypto Threads::Threads
-    PRIVATE sentinela_warnings)
+find_package(Threads REQUIRED)
+add_library(sentinela_proxy_lib STATIC
+  apps/sentinela-proxy/sse.cpp
+  apps/sentinela-proxy/api_dialect.cpp
+  apps/sentinela-proxy/session_store.cpp
+  apps/sentinela-proxy/audit_log.cpp
+  apps/sentinela-proxy/upstream.cpp
+  apps/sentinela-proxy/proxy_server.cpp
+  apps/sentinela-proxy/proxy_options.cpp)
+target_include_directories(sentinela_proxy_lib PUBLIC ${PROJECT_SOURCE_DIR}/apps/sentinela-proxy)
+target_include_directories(sentinela_proxy_lib SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/cpp-httplib)
+target_compile_definitions(sentinela_proxy_lib PUBLIC CPPHTTPLIB_OPENSSL_SUPPORT)
+target_link_libraries(sentinela_proxy_lib
+  PUBLIC sentinela::core OpenSSL::SSL OpenSSL::Crypto Threads::Threads
+  PRIVATE sentinela_warnings)
 
-  add_executable(sentinela-proxy apps/sentinela-proxy/main.cpp)
-  target_link_libraries(sentinela-proxy PRIVATE sentinela_proxy_lib sentinela_warnings)
-  install(TARGETS sentinela-proxy RUNTIME DESTINATION bin)
-  message(STATUS "Sentinela: sentinela-proxy habilitado")
-else()
-  set(SENTINELA_HAS_PROXY OFF)
-  message(STATUS "Sentinela: sentinela-proxy desabilitado (exige SENTINELA_PROXY=ON e OpenSSL 3 com TLS)")
-endif()
+add_executable(sentinela-proxy apps/sentinela-proxy/main.cpp)
+target_link_libraries(sentinela-proxy PRIVATE sentinela_proxy_lib sentinela_warnings)
+
+install(TARGETS sentinela sentinela-proxy sentinela-train RUNTIME DESTINATION bin)
 
 if(SENTINELA_TRAIN_MODEL)
   set(SENTINELA_MODEL ${CMAKE_BINARY_DIR}/models/sentinela-ner.bin)
@@ -157,21 +143,17 @@ if(SENTINELA_BUILD_TESTS)
     tests/test_redactor.cpp
     tests/test_json.cpp
     tests/test_stream_restorer.cpp
-    tests/test_ner.cpp)
+    tests/test_ner.cpp
+    tests/test_crypto.cpp)
   target_include_directories(sentinela_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
-  target_link_libraries(sentinela_tests PRIVATE sentinela::core sentinela_warnings)
-  if(SENTINELA_HAS_CRYPTO)
-    target_sources(sentinela_tests PRIVATE tests/test_crypto.cpp)
-    target_link_libraries(sentinela_tests PRIVATE sentinela::crypto OpenSSL::Crypto)
-  endif()
+  target_link_libraries(sentinela_tests PRIVATE sentinela::core sentinela::crypto OpenSSL::Crypto sentinela_warnings)
   add_test(NAME unit COMMAND sentinela_tests)
-  if(SENTINELA_HAS_PROXY)
-    add_executable(sentinela_proxy_tests tests/test_main.cpp tests/test_proxy.cpp)
-    target_link_libraries(sentinela_proxy_tests PRIVATE sentinela_proxy_lib sentinela_warnings)
-    add_test(NAME proxy COMMAND sentinela_proxy_tests)
-    if(SENTINELA_TRAIN_MODEL)
-      set_tests_properties(proxy PROPERTIES ENVIRONMENT "SENTINELA_TEST_MODEL=${SENTINELA_MODEL}")
-    endif()
+
+  add_executable(sentinela_proxy_tests tests/test_main.cpp tests/test_proxy.cpp)
+  target_link_libraries(sentinela_proxy_tests PRIVATE sentinela_proxy_lib sentinela_warnings)
+  add_test(NAME proxy COMMAND sentinela_proxy_tests)
+  if(SENTINELA_TRAIN_MODEL)
+    set_tests_properties(proxy PROPERTIES ENVIRONMENT "SENTINELA_TEST_MODEL=${SENTINELA_MODEL}")
   endif()
   add_test(NAME cli_roundtrip
     COMMAND ${CMAKE_COMMAND}
@@ -182,7 +164,6 @@ if(SENTINELA_BUILD_TESTS)
   add_test(NAME cli_map_crypto
     COMMAND ${CMAKE_COMMAND}
       -DSENTINELA=$<TARGET_FILE:sentinela>
-      -DHAS_CRYPTO=${SENTINELA_HAS_CRYPTO}
       -DINPUT=${PROJECT_SOURCE_DIR}/examples/conversa_whatsapp.txt
       -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cli_map_crypto
       -P ${PROJECT_SOURCE_DIR}/tests/cli_map_crypto.cmake)

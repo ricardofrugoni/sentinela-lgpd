@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 (2026-12-11)
+
+- **OpenSSL 3 obrigatório.** Existe um só build, sempre com o mapa cifrado e o `sentinela-proxy`. Sem o OpenSSL, a configuração do CMake para e diz o que instalar; antes, o build seguia sem criptografia e gravava o mapa em texto claro sem avisar. A biblioteca de detecção continua sem dependências.
+- **Mudança de build:** saem as opções `SENTINELA_CRYPTO` e `SENTINELA_PROXY`. Quem compilava com `-DSENTINELA_CRYPTO=OFF` ou `-DSENTINELA_PROXY=OFF` precisa instalar o OpenSSL 3 e tirar a opção.
+- Gravar o mapa sem senha sempre gera o aviso de texto claro no stderr.
+- **Pacote da release sem versão no nome** (`sentinela-linux-x86_64.tar.gz`), para o link `releases/latest/download/...` valer para qualquer versão. A versão continua no título da release e em `sentinela --version`.
+- README: atalhos para desenvolvedores abaixo dos selos e comandos para baixar, conferir e rodar o binário.
+
+### Binários
+
+`sentinela-linux-x86_64.tar.gz` traz `sentinela`, `sentinela-proxy` e o modelo treinado `sentinela-ner.bin`. Requer Linux x86_64 com glibc 2.39 ou mais nova (Ubuntu 24.04+, Debian 13+) e OpenSSL 3 (`libssl3`).
+
+```console
+$ curl -LO https://github.com/ricardofrugoni/sentinela-lgpd/releases/latest/download/sentinela-linux-x86_64.tar.gz
+$ curl -LO https://github.com/ricardofrugoni/sentinela-lgpd/releases/latest/download/SHA256SUMS
+$ sha256sum -c --ignore-missing SHA256SUMS
+$ tar -xzf sentinela-linux-x86_64.tar.gz && cd sentinela-linux-x86_64
+$ echo "CPF 529.982.247-25, falar com Helena Prado" | ./sentinela redact --model sentinela-ner.bin --map mapa.json
+```
+
 ## 0.2.1 (2026-12-08)
 
 - **CNPJ alfanumérico em minúsculas** (`12.abc.345/01de-35`) passa a ser detectado quando escrito com a pontuação. Sem pontuação, continua exigindo maiúsculas, para não confundir logins como `mariasouza1985`.
